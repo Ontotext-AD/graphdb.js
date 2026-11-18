@@ -2,54 +2,154 @@ const TermConverter = require('model/term-converter');
 const XSD = require('model/types').XSD;
 const RDF = require('model/types').RDF;
 
+const TRIPLE_TERM = '<<( <http://ex.org/s> <http://ex.org/p> <http://ex.org/o> )>>';
+const TRIPLE_TERM_WITH_LITERAL = '<<( <http://ex.org/s> <http://ex.org/p> "София"@bg )>>';
+const ENCODED_PAYLOAD = 'PDwoIDxodHRwOi8vZXgub3JnL3M-IDxodHRwOi8vZXgub3JnL3A-ICLQodC-0YTQuNGPIkBiZyApPj4=';
+const ENCODED_TRIPLE_TERM_WITH_LITERAL = `urn:rdf4j:tripleTerm:${ENCODED_PAYLOAD}`;
+
 describe('TermConverter', () => {
   describe('getQuads()', () => {
     test('should support variables', () => {
-      let quads = TermConverter.getQuads('subject', '?p', '?o');
+      const quads = TermConverter.getQuads('subject', '?p', '?o');
       expect(quads.length).toEqual(1);
 
-      let quad = quads[0];
-      let subjectTerm = quad.subject;
+      const quad = quads[0];
+      const subjectTerm = quad.subject;
       expect(subjectTerm.termType).toEqual('NamedNode');
       expect(subjectTerm.value).toEqual('subject');
 
-      let predicateTerm = quad.predicate;
+      const predicateTerm = quad.predicate;
       expect(predicateTerm.termType).toEqual('Variable');
       expect(predicateTerm.value).toEqual('p');
 
-      let objectTerm = quad.object;
+      const objectTerm = quad.object;
       expect(objectTerm.termType).toEqual('Variable');
       expect(objectTerm.value).toEqual('o');
     });
   });
 
-  describe('fromBase64RdfStarTriple()', () => {
+  describe('fromBase64TripleTerm()', () => {
     test('should decode correctly', () => {
-      let expected = '<<<http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P206> <http://www.wikidata.org/entity/Q3657979>>>';
-      let encoded = 'urn:rdf4j:triple:PDw8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1E0NzI-IDxodHRwOi8vd3d3Lndpa2lkYXRhLm9yZy9wcm9wL2RpcmVjdC9QMjA2PiA8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1EzNjU3OTc5Pj4-';
-      let decoded = TermConverter.fromBase64RdfStarTriple(encoded);
-      expect(decoded).toEqual(expected);
+      const encoded = 'urn:rdf4j:tripleTerm:' +
+        'PDwoIDxodHRwOi8vZXgub3JnL3M-IDxodHRwOi8vZXgub3JnL3A-IDxodHRwOi8vZXgub3JnL28-ICk-Pg==';
+      const decoded = TermConverter.fromBase64TripleTerm(encoded);
+      expect(decoded).toEqual(TRIPLE_TERM);
     });
 
-    test('should not decode without base64 prefix', () => {
-      let encoded = 'PDw8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1E0NzI-IDxodHRwOi8vd3d3Lndpa2lkYXRhLm9yZy9wcm9wL2RpcmVjdC9QMjA2PiA8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1EzNjU3OTc5Pj4-';
-      let decoded = TermConverter.fromBase64RdfStarTriple(encoded);
+    test('should decode a payload without the padding', () => {
+      const encoded = 'urn:rdf4j:tripleTerm:' +
+        'PDwoIDxodHRwOi8vZXgub3JnL3M-IDxodHRwOi8vZXgub3JnL3A-IDxodHRwOi8vZXgub3JnL28-ICk-Pg';
+      expect(TermConverter.fromBase64TripleTerm(encoded)).toEqual(TRIPLE_TERM);
+    });
+
+    test('should decode non-ASCII literals as UTF-8', () => {
+      const decoded = TermConverter.fromBase64TripleTerm(ENCODED_TRIPLE_TERM_WITH_LITERAL);
+      expect(decoded).toEqual(TRIPLE_TERM_WITH_LITERAL);
+    });
+
+    test('should not decode without the urn:rdf4j:tripleTerm: prefix', () => {
+      const decoded = TermConverter.fromBase64TripleTerm(ENCODED_PAYLOAD);
+      expect(decoded).toEqual(ENCODED_PAYLOAD);
+    });
+
+    test('should not decode the urn:rdf4j:triple: prefix of GraphDB 11', () => {
+      const encoded = `urn:rdf4j:triple:${ENCODED_PAYLOAD}`;
+      const decoded = TermConverter.fromBase64TripleTerm(encoded);
       expect(decoded).toEqual(encoded);
     });
   });
 
-  describe('toBase64RdfStarTriple()', () => {
+  describe('toBase64TripleTerm()', () => {
     test('should encode correctly', () => {
-      let expected = 'urn:rdf4j:triple:PDw8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1E0NzI-IDxodHRwOi8vd3d3Lndpa2lkYXRhLm9yZy9wcm9wL2RpcmVjdC9QMjA2PiA8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1EzNjU3OTc5Pj4-';
-      let decoded = '<<<http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P206> <http://www.wikidata.org/entity/Q3657979>>>';
-      let encoded = TermConverter.toBase64RdfStarTriple(decoded);
-      expect(encoded).toEqual(expected);
+      const encoded = TermConverter.toBase64TripleTerm(TRIPLE_TERM);
+      expect(encoded).toEqual('urn:rdf4j:tripleTerm:' +
+        'PDwoIDxodHRwOi8vZXgub3JnL3M-IDxodHRwOi8vZXgub3JnL3A-IDxodHRwOi8vZXgub3JnL28-ICk-Pg==');
     });
 
-    test('should not encode without correct triple prefix', () => {
-      let decoded = '<http://www.wikidata.org/entity/Q472>';
-      let encoded = TermConverter.toBase64RdfStarTriple(decoded);
-      expect(encoded).toEqual(decoded);
+    test('should encode non-ASCII literals as UTF-8', () => {
+      const encoded = TermConverter.toBase64TripleTerm(TRIPLE_TERM_WITH_LITERAL);
+      expect(encoded).toEqual(ENCODED_TRIPLE_TERM_WITH_LITERAL);
+    });
+
+    test('should round trip a triple term', () => {
+      const decoded = TermConverter.fromBase64TripleTerm(TermConverter.toBase64TripleTerm(TRIPLE_TERM_WITH_LITERAL));
+      expect(decoded).toEqual(TRIPLE_TERM_WITH_LITERAL);
+    });
+
+    test('should not encode values that are not triple terms', () => {
+      const value = '<http://ex.org/s>';
+      const encoded = TermConverter.toBase64TripleTerm(value);
+      expect(encoded).toEqual(value);
+    });
+
+    test('should not encode the RDF-star syntax, which is not an RDF 1.2 triple term', () => {
+      const rdfStar = '<< <http://ex.org/s> <http://ex.org/p> <http://ex.org/o> >>';
+      const encoded = TermConverter.toBase64TripleTerm(rdfStar);
+      expect(encoded).toEqual(rdfStar);
+    });
+  });
+
+  describe('parseTripleTerm()', () => {
+    test('should parse a triple term to a quad with the triple as the subject and the object', () => {
+      const quad = TermConverter.parseTripleTerm(TRIPLE_TERM);
+      expect(quad.subject.value).toEqual('http://ex.org/s');
+      expect(quad.predicate.value).toEqual('http://ex.org/p');
+      expect(quad.object.value).toEqual('http://ex.org/o');
+    });
+
+    test('should parse a triple term with a literal object', () => {
+      const quad = TermConverter.parseTripleTerm(TRIPLE_TERM_WITH_LITERAL);
+      expect(quad.object.termType).toEqual('Literal');
+      expect(quad.object.value).toEqual('София');
+      expect(quad.object.language).toEqual('bg');
+    });
+
+    test('should return null for a value that is not a triple term', () => {
+      expect(TermConverter.parseTripleTerm('<http://ex.org/s>')).toBeNull();
+      expect(TermConverter.parseTripleTerm(undefined)).toBeNull();
+    });
+
+    test('should return null for a triple term that cannot be parsed', () => {
+      expect(TermConverter.parseTripleTerm('<<( <http://ex.org/s> <http://ex.org/p> )>>')).toBeNull();
+    });
+
+    test('should give the same blank node for the same label when parsed with the same prefix', () => {
+      const first = TermConverter.parseTripleTerm('<<( _:b1 <http://ex.org/q> "v" )>>', 'doc1_');
+      const second = TermConverter.parseTripleTerm('<<( _:b1 <http://ex.org/r> "w" )>>', 'doc1_');
+      expect(first.subject.termType).toEqual('BlankNode');
+      expect(first.subject.equals(second.subject)).toBeTruthy();
+    });
+
+    test('should give different blank nodes for the same label when parsed with different prefixes', () => {
+      const first = TermConverter.parseTripleTerm('<<( _:b1 <http://ex.org/q> "v" )>>', 'doc1_');
+      const second = TermConverter.parseTripleTerm('<<( _:b1 <http://ex.org/q> "v" )>>', 'doc2_');
+      expect(first.subject.equals(second.subject)).toBeFalsy();
+    });
+
+    test('should return null for the RDF-star << s p o >> syntax', () => {
+      expect(TermConverter.parseTripleTerm('<< <http://ex.org/s> <http://ex.org/p> <http://ex.org/o> >>')).toBeNull();
+    });
+
+    test('should return null for the RDF-star << s p o >> syntax with a literal object', () => {
+      expect(TermConverter.parseTripleTerm('<< <http://ex.org/s> <http://ex.org/p> "София"@bg >>')).toBeNull();
+    });
+  });
+
+  describe('decodeTripleTerm()', () => {
+    test('should decode an encoded triple term IRI to a quad', () => {
+      const quad = TermConverter.decodeTripleTerm(ENCODED_TRIPLE_TERM_WITH_LITERAL);
+      expect(quad.subject.value).toEqual('http://ex.org/s');
+      expect(quad.object.value).toEqual('София');
+    });
+
+    test('should return null for an IRI that is not an encoded triple term', () => {
+      expect(TermConverter.decodeTripleTerm('http://ex.org/s')).toBeNull();
+    });
+
+    test('should return null for a GraphDB 11 urn:rdf4j:triple: IRI, whose payload is RDF-star syntax', () => {
+      const rdfStar = '<< <http://ex.org/s> <http://ex.org/p> <http://ex.org/o> >>';
+      const encoded = `urn:rdf4j:triple:${Buffer.from(rdfStar, 'utf8').toString('base64url')}`;
+      expect(TermConverter.decodeTripleTerm(encoded)).toBeNull();
     });
   });
 

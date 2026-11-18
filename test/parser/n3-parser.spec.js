@@ -29,4 +29,14 @@ describe('N3Parser', () => {
   test('should not be a streaming parser', () => {
     expect(new N3Parser().isStreaming()).toBeFalsy();
   });
+
+  test('should parse a triple term in the object position to a Quad', () => {
+    const quads = new N3Parser().parse(
+        '<http://ex.org/s> <http://ex.org/p> <<( <http://ex.org/a> <http://ex.org/b> <http://ex.org/c> )>> .');
+
+    expect(quads.length).toEqual(1);
+    const tripleTerm = quads[0].object;
+    expect(tripleTerm.termType).toEqual('Quad');
+    expect(tripleTerm.predicate.value).toEqual('http://ex.org/b');
+  });
 });
