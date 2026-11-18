@@ -25,8 +25,7 @@ class SparqlXmlResultParser extends ContentParser {
     super(config);
 
     this.parser = new SparqlXmlParser({
-      dataFactory: DataFactory,
-      allowTripleTerms: true
+      dataFactory: DataFactory
     });
   }
 

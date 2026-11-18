@@ -25,8 +25,7 @@ class SparqlJsonResultParser extends ContentParser {
     super(config);
 
     this.parser = new SparqlJsonParser({
-      dataFactory: DataFactory,
-      allowTripleTerms: true
+      dataFactory: DataFactory
     });
   }
 
