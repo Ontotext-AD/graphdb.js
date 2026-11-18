@@ -17,8 +17,7 @@ class N3Parser extends ContentParser {
     super(config);
 
     this.parser = new Parser({
-      format: this.getSupportedType(),
-      allowTripleTerms: true
+      format: this.getSupportedType()
     });
   }
 

@@ -1,6 +1,8 @@
 const SparqlXmlResultParser = require('parser/sparql-xml-result-parser');
 const RDFMimeType = require('http/rdf-mime-type');
 const QueryType = require('query/query-type');
+const testUtils = require('../utils');
+const {Readable} = require('stream');
 
 describe('SparqlXmlResultParser', () => {
   test('should create instance of underlying parser and store it as a member', () => {
@@ -37,5 +39,23 @@ describe('SparqlXmlResultParser', () => {
 
   test('should be a streaming parser', () => {
     expect(new SparqlXmlResultParser().isStreaming()).toBeTruthy();
+  });
+
+  test('should parse a triple term binding to a Quad', () => {
+    const results = '<?xml version="1.0"?>' +
+      '<sparql xmlns="http://www.w3.org/2005/sparql-results#"><head><variable name="t"/></head>' +
+      '<results><result><binding name="t"><triple>' +
+      '<subject><uri>http://ex.org/a</uri></subject>' +
+      '<predicate><uri>http://ex.org/b</uri></predicate>' +
+      '<object><literal>x</literal></object>' +
+      '</triple></binding></result></results></sparql>';
+
+    return testUtils.readObjectsStream(new SparqlXmlResultParser().parse(
+        Readable.from([results]), {queryType: QueryType.SELECT})).then((bindings) => {
+      expect(bindings.length).toEqual(1);
+      expect(bindings[0].t.termType).toEqual('Quad');
+      expect(bindings[0].t.subject.value).toEqual('http://ex.org/a');
+      expect(bindings[0].t.object.value).toEqual('x');
+    });
   });
 });
