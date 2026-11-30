@@ -5,6 +5,8 @@ const PATH_STATEMENTS = require('./service-paths').PATH_STATEMENTS;
 
 const LoggingUtils = require('../logging/logging-utils');
 const TermConverter = require('../model/term-converter');
+const HttpUtils = require('../util/http-utils');
+const RdfVersionUtils = require('../util/rdf-version-utils');
 
 /**
  * Service for downloading data via {@link GetStatementsPayload}.
@@ -13,6 +15,19 @@ const TermConverter = require('../model/term-converter');
  * @author Svilen Velikov
  */
 class DownloadService extends Service {
+  /**
+   * Instantiates the service with the supplied executor and repository client
+   * config.
+   *
+   * @param {Function} httpRequestExecutor used to execute HTTP requests
+   * @param {RepositoryClientConfig} repositoryClientConfig provides the RDF
+   * version used when the payload does not set one
+   */
+  constructor(httpRequestExecutor, repositoryClientConfig) {
+    super(httpRequestExecutor);
+    this.repositoryClientConfig = repositoryClientConfig;
+  }
+
   /**
    * Fetch rdf data from statements endpoint using provided parameters.
    *
@@ -29,8 +44,11 @@ class DownloadService extends Service {
    * depending on the provided response type as soon as they are available.
    */
   download(payload) {
+    const rdfVersion = RdfVersionUtils.resolve(payload.getRdfVersion(),
+      this.repositoryClientConfig.getRdfVersion());
     const requestBuilder = HttpRequestBuilder.httpGet(PATH_STATEMENTS)
-      .addAcceptHeader(payload.getResponseType())
+      .addAcceptHeader(HttpUtils.getAcceptHeader(payload.getResponseType(),
+        rdfVersion))
       .setResponseType('stream')
       .setParams({
         subj: TermConverter.toNTripleValue(payload.getSubject()),

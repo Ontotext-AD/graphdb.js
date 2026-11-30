@@ -25,4 +25,11 @@ describe('GetStatementsPayload', () => {
       responseType: 'application/rdf+xml'
     });
   });
+
+  test('should set the RDF version and throw error for an unsupported one', () => {
+    expect(new GetStatementsPayload().setRdfVersion('1.2-basic').getRdfVersion())
+      .toEqual('1.2-basic');
+    expect(() => new GetStatementsPayload().setRdfVersion('2.0'))
+      .toThrow(`RDF version must be one of 1.1,1.2-basic,1.2!`);
+  });
 });
