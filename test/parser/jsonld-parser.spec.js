@@ -30,4 +30,57 @@ describe('JsonLDParser', () => {
     const parserInstance = new JsonLDParser();
     expect(parserInstance.isStreaming()).toBeTruthy();
   });
+
+  describe('triple terms', () => {
+    const {Readable} = require('stream');
+    const base64url = require('base64url');
+    const encode = (triple) => `urn:rdf4j:tripleTerm:${base64url.encode(triple)}`;
+    const jsonLd = (objectIri) => JSON.stringify({
+      '@id': 'http://subject',
+      'http://predicate': {'@id': objectIri}
+    });
+
+    const parseAll = (document) => new Promise((resolve, reject) => {
+      const quads = [];
+      const stream = new JsonLDParser().parse(Readable.from([document]));
+      stream.on('data', (quad) => quads.push(quad));
+      stream.on('error', reject);
+      stream.on('end', () => resolve(quads));
+    });
+
+    test('should convert an encoded triple term to a quad', () => {
+      const encoded = encode('<<( <http://s> <http://p> <http://o> )>>');
+      return parseAll(jsonLd(encoded)).then(([result]) => {
+        expect(result.object.termType).toEqual('Quad');
+        expect(result.object.subject.value).toEqual('http://s');
+        expect(result.object.predicate.value).toEqual('http://p');
+        expect(result.object.object.value).toEqual('http://o');
+      });
+    });
+
+    test('should convert nested encoded triple terms at every depth', () => {
+      const inner = encode('<<( <http://a> <http://b> <http://c> )>>');
+      const outer = encode(`<<( <http://s> <http://p> <${inner}> )>>`);
+      return parseAll(jsonLd(outer)).then(([result]) => {
+        expect(result.object.termType).toEqual('Quad');
+        expect(result.object.object.termType).toEqual('Quad');
+        expect(result.object.object.subject.value).toEqual('http://a');
+        expect(result.object.object.object.value).toEqual('http://c');
+      });
+    });
+
+    test('should fail the stream for a malformed encoded triple term', () => {
+      const malformed = encode('<<( <http://s> <http://p> )>>');
+
+      return expect(parseAll(jsonLd(malformed))).rejects.toThrow(
+        'Malformed encoded triple term');
+    });
+
+    test('should leave ordinary IRIs unchanged', () => {
+      return parseAll(jsonLd('http://plain/object')).then(([result]) => {
+        expect(result.object.termType).toEqual('NamedNode');
+        expect(result.object.value).toEqual('http://plain/object');
+      });
+    });
+  });
 });

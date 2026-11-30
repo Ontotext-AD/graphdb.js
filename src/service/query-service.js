@@ -7,6 +7,7 @@ const LoggingUtils = require('../logging/logging-utils');
 const QueryContentType = require('../http/query-content-type');
 const GetQueryPayload = require('../query/get-query-payload');
 const HttpUtils = require('../util/http-utils');
+const RdfVersionUtils = require('../util/rdf-version-utils');
 
 // Imports used by TypeScript type generation
 const UpdateQueryPayload = require('../query/update-query-payload');
@@ -24,10 +25,13 @@ class QueryService extends Service {
    *
    * @param {Function} httpRequestExecutor used to execute HTTP requests
    * @param {Function} parseExecutor function that will parse provided data
+   * @param {RepositoryClientConfig} repositoryClientConfig provides the RDF
+   * version used when the payload does not set one
    */
-  constructor(httpRequestExecutor, parseExecutor) {
+  constructor(httpRequestExecutor, parseExecutor, repositoryClientConfig) {
     super(httpRequestExecutor);
     this.parseExecutor = parseExecutor;
+    this.repositoryClientConfig = repositoryClientConfig;
   }
 
   /**
@@ -47,9 +51,12 @@ class QueryService extends Service {
    */
   query(payload) {
     payload.validatePayload();
+    const rdfVersion = RdfVersionUtils.resolve(payload.getRdfVersion(),
+      this.repositoryClientConfig.getRdfVersion());
     const requestBuilder = HttpRequestBuilder.httpPost('')
       .setResponseType('stream')
-      .addAcceptHeader(payload.getResponseType())
+      .addAcceptHeader(HttpUtils.getAcceptHeader(payload.getResponseType(),
+        rdfVersion))
       .addContentTypeHeader(payload.getContentType());
     this.setPostRequestPayload(requestBuilder, payload);
     return new ServiceRequest(requestBuilder,

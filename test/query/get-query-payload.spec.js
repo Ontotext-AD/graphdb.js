@@ -66,6 +66,22 @@ describe('GetQueryPayload', () => {
     });
   });
 
+  describe('setRdfVersion', () => {
+    test('should set rdfVersion', () => {
+      const payload = new GetQueryPayload().setRdfVersion('1.1');
+      expect(payload.getRdfVersion()).toEqual('1.1');
+    });
+
+    test('should leave rdfVersion unset when it is null or undefined', () => {
+      expect(new GetQueryPayload().setRdfVersion(null).getRdfVersion()).toBeNull();
+      expect(new GetQueryPayload().setRdfVersion().getRdfVersion()).toBeUndefined();
+    });
+
+    test('should throw error when rdfVersion is not one of RdfVersion', () => {
+      expect(() => new GetQueryPayload().setRdfVersion('1.3')).toThrow(`RDF version must be one of 1.1,1.2-basic,1.2!`);
+    });
+  });
+
   describe('setContentType', () => {
     test('should set contentType', () => {
       const payload = new GetQueryPayload();
