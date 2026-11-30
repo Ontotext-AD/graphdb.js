@@ -63,6 +63,17 @@ describe('RepositoryClientConfig', () => {
     expect(config.getEndpoints()).toEqual(endpoints);
   });
 
+  test('should leave the RDF version unset by default', () => {
+    expect(new RepositoryClientConfig(endpoint).getRdfVersion()).toBeUndefined();
+  });
+
+  test('should set the RDF version and throw error for an unsupported one', () => {
+    const config = new RepositoryClientConfig(endpoint).setRdfVersion('1.1');
+    expect(config.getRdfVersion()).toEqual('1.1');
+    expect(() => config.setRdfVersion('1.3'))
+      .toThrow(`RDF version must be one of 1.1,1.2-basic,1.2!`);
+  });
+
   test('should return an empty array when endpoints are not set', () => {
     const config = new RepositoryClientConfig(endpoint).setEndpoints(null);
     expect(config.getEndpoints()).toEqual([]);

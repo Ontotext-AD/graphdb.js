@@ -83,6 +83,7 @@ class TransactionService extends Service {
       .setEndpoints([locationUrl])
       .setHeaders(config.getHeaders())
       .setDefaultRDFMimeType(config.getDefaultRDFMimeType())
+      .setRdfVersion(config.getRdfVersion())
       .setReadTimeout(config.getReadTimeout())
       .setWriteTimeout(config.getWriteTimeout());
 

@@ -1,5 +1,7 @@
 const StatementPayload = require('../repository/statement-payload');
 const RDFMimeType = require('../http/rdf-mime-type');
+const RdfVersion = require('../http/rdf-version');
+const ObjectUtils = require('../util/object-utils');
 
 /**
  * Payload object holding all request parameters applicable for the statements
@@ -56,6 +58,32 @@ class GetStatementsPayload extends StatementPayload {
    */
   getResponseType() {
     return this.payload.responseType;
+  }
+
+  /**
+   * Sets the RDF version to return the data in. It overrides the version set on
+   * the client configuration.
+   *
+   * @param {RdfVersion} [rdfVersion] leave unset to use the client's version
+   * @return {GetStatementsPayload}
+   * @throws {Error} if the version is not one of {@link RdfVersion}
+   */
+  setRdfVersion(rdfVersion) {
+    const supportedVersions = Object.values(RdfVersion);
+    if (!ObjectUtils.isNullOrUndefined(rdfVersion) &&
+      supportedVersions.indexOf(rdfVersion) === -1) {
+      throw new Error(`RDF version must be one of ${supportedVersions}!`);
+    }
+
+    this.payload.rdfVersion = rdfVersion;
+    return this;
+  }
+
+  /**
+   * @return {RdfVersion} the RDF version populated in this payload, if any
+   */
+  getRdfVersion() {
+    return this.payload.rdfVersion;
   }
 }
 

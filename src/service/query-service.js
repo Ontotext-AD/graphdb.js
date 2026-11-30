@@ -24,10 +24,13 @@ class QueryService extends Service {
    *
    * @param {Function} httpRequestExecutor used to execute HTTP requests
    * @param {Function} parseExecutor function that will parse provided data
+   * @param {RepositoryClientConfig} repositoryClientConfig provides the RDF
+   * version used when the payload does not set one
    */
-  constructor(httpRequestExecutor, parseExecutor) {
+  constructor(httpRequestExecutor, parseExecutor, repositoryClientConfig) {
     super(httpRequestExecutor);
     this.parseExecutor = parseExecutor;
+    this.repositoryClientConfig = repositoryClientConfig;
   }
 
   /**
@@ -47,9 +50,12 @@ class QueryService extends Service {
    */
   query(payload) {
     payload.validatePayload();
+    const rdfVersion = payload.getRdfVersion() ||
+      this.repositoryClientConfig.getRdfVersion();
     const requestBuilder = HttpRequestBuilder.httpPost('')
       .setResponseType('stream')
-      .addAcceptHeader(payload.getResponseType())
+      .addAcceptHeader(HttpUtils.getAcceptHeader(payload.getResponseType(),
+        rdfVersion))
       .addContentTypeHeader(payload.getContentType());
     this.setPostRequestPayload(requestBuilder, payload);
     return new ServiceRequest(requestBuilder,

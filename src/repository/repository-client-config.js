@@ -1,5 +1,6 @@
 const ClientConfig = require('../http/client-config');
 const RDFMimeType = require('../http/rdf-mime-type');
+const RdfVersion = require('../http/rdf-version');
 const ObjectUtils = require('../util/object-utils');
 
 const defaultTimeout = 10000;
@@ -125,6 +126,36 @@ class RepositoryClientConfig extends ClientConfig {
    */
   getDefaultRDFMimeType() {
     return this.defaultRDFMimeType;
+  }
+
+  /**
+   * Sets the RDF version GraphDB returns RDF data in for every request of the
+   * client. A payload's own version overrides it. Unset, the server's default
+   * version applies.
+   *
+   * @param {RdfVersion} [rdfVersion] leave unset to use the server's default
+   *
+   * @return {this} current config for method chaining
+   * @throws {Error} if the version is not one of {@link RdfVersion}
+   */
+  setRdfVersion(rdfVersion) {
+    const supportedVersions = Object.values(RdfVersion);
+    if (!ObjectUtils.isNullOrUndefined(rdfVersion) &&
+      supportedVersions.indexOf(rdfVersion) === -1) {
+      throw new Error(`RDF version must be one of ${supportedVersions}!`);
+    }
+
+    this.rdfVersion = rdfVersion;
+    return this;
+  }
+
+  /**
+   * Returns the RDF version set for the client, if any.
+   *
+   * @return {RdfVersion}
+   */
+  getRdfVersion() {
+    return this.rdfVersion;
   }
 
   /**
