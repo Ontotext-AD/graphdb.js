@@ -1,4 +1,6 @@
 const TermConverter = require('model/term-converter');
+const XSD = require('model/types').XSD;
+const RDF = require('model/types').RDF;
 
 describe('TermConverter', () => {
   describe('getQuads()', () => {
@@ -48,6 +50,44 @@ describe('TermConverter', () => {
       let decoded = '<http://www.wikidata.org/entity/Q472>';
       let encoded = TermConverter.toBase64RdfStarTriple(decoded);
       expect(encoded).toEqual(decoded);
+    });
+  });
+
+  describe('getLiteralQuads()', () => {
+    test('should serialize a language literal with direction', () => {
+      const quads = TermConverter.getLiteralQuads('subject', 'predicate', 'Title',
+        undefined, undefined, 'ar', 'rtl');
+      const writer = TermConverter.getWriter();
+      writer.addQuads(quads);
+      let serialized;
+      writer.end((error, result) => serialized = result);
+      expect(serialized.trim()).toContain('"Title"@ar--rtl');
+    });
+
+    test('should keep the language literal without direction unchanged', () => {
+      const quads = TermConverter.getLiteralQuads('subject', 'predicate', 'Title',
+        undefined, undefined, 'en');
+      expect(quads[0].object.language).toEqual('en');
+      expect(quads[0].object.direction).toEqual('');
+    });
+
+    test('should throw if a direction is provided without a language', () => {
+      expect(() => TermConverter.getLiteralQuads('subject', 'predicate', 'Title',
+        undefined, XSD.STRING, undefined, 'rtl')).toThrow('A direction requires a language');
+    });
+
+    test('should expand the rdf: prefix of a data type to the RDF namespace', () => {
+      const quads = TermConverter.getLiteralQuads('subject', 'predicate', 'Title',
+        undefined, RDF.LANG_STRING);
+      expect(quads[0].object.datatype.value)
+        .toEqual('http://www.w3.org/1999/02/22-rdf-syntax-ns#langString');
+    });
+
+    test('should expand the xsd: prefix of a data type to the XSD namespace', () => {
+      const quads = TermConverter.getLiteralQuads('subject', 'predicate', '5',
+        undefined, XSD.INTEGER);
+      expect(quads[0].object.datatype.value)
+        .toEqual('http://www.w3.org/2001/XMLSchema#integer');
     });
   });
 });

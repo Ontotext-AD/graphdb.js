@@ -13,7 +13,7 @@ describe('Query types', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should make a DESCRIBE query', () => {

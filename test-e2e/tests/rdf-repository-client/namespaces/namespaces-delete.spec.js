@@ -11,7 +11,7 @@ describe('Namespaces delete', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should delete all namespaces', () => {

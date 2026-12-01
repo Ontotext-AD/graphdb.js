@@ -10,6 +10,22 @@ const AuthenticationService = require('../service/authentication-service');
 const BooleanResultParser = require('../parser/boolean-result-parser');
 
 /**
+ * Reads a readable stream to the end and resolves with its content as UTF-8 text.
+ *
+ * @private
+ * @param {NodeJS.ReadableStream} stream to read.
+ * @return {Promise<string>} the whole content of the stream.
+ */
+function readStreamToText(stream) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    stream.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+  });
+}
+
+/**
  * Set of HTTP status codes for which requests could be re-attempted.
  *
  * @type {number[]}
@@ -123,6 +139,11 @@ class BaseRepositoryClient {
       if (!content || typeof content.on !== 'function') {
         return content;
       }
+    } else if (content && typeof content.on === 'function') {
+      // Non-streaming parsers need the whole text, e.g. query responses which are always requested as a stream
+      return readStreamToText(content).then((text) => {
+        return this.parse(text, responseType, parserConfig);
+      });
     }
 
     const startTime = Date.now();

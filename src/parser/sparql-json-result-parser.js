@@ -5,6 +5,32 @@ const {SparqlJsonParser} = require('sparqljson-parse');
 const DataFactory = require('n3').DataFactory;
 
 /**
+ * GraphDB 12 returns the base direction of a language string in SPARQL JSON
+ * as <code>"its:dir": "--rtl"</code>, while the SPARQL JSON results format
+ * (and the parser) expect <code>rtl</code>. The leading dashes are removed so
+ * the direction is kept as <code>ltr</code> or <code>rtl</code>.
+ *
+ * @private
+ *
+ * FIXME(GDB-15951): GraphDB writes its:dir as "--rtl" in SPARQL JSON results.
+ * Remove this subclass once GraphDB returns "rtl" / "ltr".
+ */
+class DirectionAwareSparqlJsonParser extends SparqlJsonParser {
+  /**
+   * @inheritDoc
+   */
+  parseJsonValue(rawValue) {
+    const direction = rawValue && rawValue['its:dir'];
+    if (typeof direction === 'string' && direction.startsWith('-')) {
+      return super.parseJsonValue(Object.assign({}, rawValue, {
+        'its:dir': direction.replace(/^-+/, '')
+      }));
+    }
+    return super.parseJsonValue(rawValue);
+  }
+}
+
+/**
  * Parse a sparql tuple query json result and convert it RDFJS-based
  * data structure.
  *
@@ -24,7 +50,7 @@ class SparqlJsonResultParser extends ContentParser {
   constructor(config) {
     super(config);
 
-    this.parser = new SparqlJsonParser({
+    this.parser = new DirectionAwareSparqlJsonParser({
       dataFactory: DataFactory,
       allowTripleTerms: true
     });

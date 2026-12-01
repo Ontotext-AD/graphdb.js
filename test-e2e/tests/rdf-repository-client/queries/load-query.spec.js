@@ -13,7 +13,7 @@ describe('Load query', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   // This test depends on loading a resource via URI -> serve test/data via Express static server

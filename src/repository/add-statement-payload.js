@@ -1,5 +1,19 @@
 const StatementPayload = require('../repository/statement-payload');
-const XSD = require('../model/types').XSD;
+const {XSD, RDF} = require('../model/types');
+const {expandPrefix} = require('../model/namespaces');
+
+const DIRECTIONS = ['ltr', 'rtl'];
+
+// The lists hold full IRIs only. A data type is expanded once in setObjectLiteral, so each type is listed once.
+
+// Language string data types, they are only valid together with a language
+const LANG_STRING_TYPES = [RDF.LANG_STRING, RDF.DIR_LANG_STRING].map(expandPrefix);
+
+// Language string data types which also require a base direction
+const DIR_LANG_STRING_TYPES = [RDF.DIR_LANG_STRING].map(expandPrefix);
+
+// Data types a language tag can be combined with
+const LANGUAGE_COMPATIBLE_TYPES = [XSD.STRING, ...LANG_STRING_TYPES].map(expandPrefix);
 
 /**
  * Object builder used for constructing a statement addition payload.
@@ -31,6 +45,44 @@ class AddStatementPayload extends StatementPayload {
    */
   getLanguage() {
     return this.payload.language;
+  }
+
+  /**
+   * Sets the base direction of the statement's object language string, as
+   * defined by RDF 1.2 (<code>"Title"@ar--rtl</code>).
+   *
+   * A direction requires a language, see {@link AddStatementPayload#setLanguage}.
+   *
+   * @param {string} [direction] the base direction, <code>ltr</code> or
+   * <code>rtl</code>
+   * @return {AddStatementPayload} the payload for method chaining
+   * @throws {Error} if the direction is not <code>ltr</code> or <code>rtl</code>
+   */
+  setDirection(direction) {
+    if (direction === undefined || direction === null || direction === '') {
+      this.payload.direction = undefined;
+      return this;
+    }
+    const normalized = String(direction).toLowerCase();
+    if (!DIRECTIONS.includes(normalized)) {
+      throw new Error(`Invalid direction '${direction}', expected one of: ` +
+        DIRECTIONS.join(', '));
+    }
+    if (!this.payload.language) {
+      throw new Error('A direction requires a language');
+    }
+    this.payload.direction = normalized;
+    return this;
+  }
+
+  /**
+   * Returns the statement object's base direction.
+   *
+   * @return {string} the direction, <code>ltr</code>, <code>rtl</code> or
+   * <code>undefined</code> if not set
+   */
+  getDirection() {
+    return this.payload.direction;
   }
 
   /**
@@ -70,20 +122,49 @@ class AddStatementPayload extends StatementPayload {
    * </ul>
    * Everything else will be considered as xsd:string.
    *
-   * To set a language the data type must be xsd:string.
+   * A language can only be combined with a string data type (xsd:string, its
+   * full IRI, rdf:langString or rdf:dirLangString). If no data type is
+   * provided together with a language, xsd:string is used. rdf:langString and
+   * rdf:dirLangString require a language, and rdf:dirLangString also requires a
+   * direction.
    *
    * @param {*} value the statements object value
    * @param {string} [type] the statements object data type
    * @param {string} [language] the statements object language
+   * @param {string} [direction] the base direction of the language string,
+   * <code>ltr</code> or <code>rtl</code>
    * @return {AddStatementPayload} the payload for method chaining
+   * @throws {Error} if a language is combined with a non-string data type, a
+   * direction is provided without a language, or a language string data type
+   * is used without a language or a direction
    */
-  setObjectLiteral(value, type, language) {
-    if (type) {
-      if (type === XSD.STRING && language) {
-        this.setLanguage(language);
+  setObjectLiteral(value, type, language, direction) {
+    if (!language && direction) {
+      throw new Error('A direction requires a language');
+    }
+    // Expanded once, so the checks below see the same IRI whether the type was given prefixed or in full
+    const expandedType = type && expandPrefix(type);
+    if (language) {
+      if (expandedType && !LANGUAGE_COMPATIBLE_TYPES.includes(expandedType)) {
+        throw new Error(`Language '${language}' cannot be combined with ` +
+          `data type '${type}'. Only string data types support a language.`);
       }
+      if (DIR_LANG_STRING_TYPES.includes(expandedType) && !direction) {
+        throw new Error(`Data type '${type}' requires a direction`);
+      }
+      this.setLanguage(language);
+      this.setDataType(type || XSD.STRING);
+      this.setDirection(direction);
+    } else if (type) {
+      if (LANG_STRING_TYPES.includes(expandedType)) {
+        throw new Error(`Data type '${type}' requires a language`);
+      }
+      this.setLanguage(undefined);
+      this.setDirection(undefined);
       this.setDataType(type);
     } else {
+      this.setLanguage(undefined);
+      this.setDirection(undefined);
       this.setDataType(this.detectLiteralType(value));
     }
     this.setObject(value);
@@ -120,7 +201,7 @@ class AddStatementPayload extends StatementPayload {
    * <code>false</code> otherwise
    */
   isLiteral() {
-    return !!(this.payload.language || this.payload.dataType);
+    return !!(this.payload.language || this.payload.dataType || this.payload.direction);
   }
 
   /**

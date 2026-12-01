@@ -11,7 +11,7 @@ describe('Manage namespaces securely', () => {
 
   afterAll(() => {
     return Utils.toggleSecurity(false).then(() => {
-      return Utils.deleteRepo('Test_repo')
+      return Utils.deleteRepo(Config.testRepoId)
     });
   });
 

@@ -1,5 +1,5 @@
 const AddStatementPayload = require('repository/add-statement-payload');
-const XSD = require('model/types').XSD;
+const {XSD, RDF} = require('model/types');
 
 describe('AddStatementPayload', () => {
 
@@ -91,11 +91,176 @@ describe('AddStatementPayload', () => {
       expect(payload.getLanguage()).toEqual('en');
     });
 
-    test('should skip setting the literal language if the data type is NOT xsd:string', () => {
-      const payload = new AddStatementPayload().setObjectLiteral('true', XSD.BOOLEAN, 'en');
-      expect(payload.getObject()).toEqual('true');
-      expect(payload.getDataType()).toEqual(XSD.BOOLEAN);
+    test('should throw if a language is combined with a data type that is NOT a string type', () => {
+      expect(() => new AddStatementPayload().setObjectLiteral('true', XSD.BOOLEAN, 'en'))
+        .toThrow(/cannot be combined with data type/);
+    });
+
+    test('should keep the language for the full xsd:string IRI', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', 'http://www.w3.org/2001/XMLSchema#string', 'en');
+      expect(payload.getLanguage()).toEqual('en');
+    });
+
+    test('should default to xsd:string when a language is provided without a data type', () => {
+      const payload = new AddStatementPayload().setObjectLiteral('Title', undefined, 'ar');
+      expect(payload.getDataType()).toEqual(XSD.STRING);
+      expect(payload.getLanguage()).toEqual('ar');
+    });
+
+    test('should set the direction together with the language', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('العنوان', XSD.STRING, 'ar', 'rtl');
+      expect(payload.getLanguage()).toEqual('ar');
+      expect(payload.getDirection()).toEqual('rtl');
+    });
+
+    test('should throw if a direction is provided without a language', () => {
+      expect(() => new AddStatementPayload().setObjectLiteral('Title', XSD.STRING, undefined, 'rtl'))
+        .toThrow('A direction requires a language');
+    });
+
+    test('should ignore an empty direction when a language is provided', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', XSD.STRING, 'en', '');
+      expect(payload.getLanguage()).toEqual('en');
+      expect(payload.getDirection()).toBeUndefined();
+    });
+
+    test('should clear the language and direction of an earlier call when reused', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', XSD.STRING, 'en', 'rtl')
+        .setObjectLiteral(5);
       expect(payload.getLanguage()).toBeUndefined();
+      expect(payload.getDirection()).toBeUndefined();
+      expect(payload.getDataType()).toEqual(XSD.INTEGER);
+      expect(payload.isLiteral()).toEqual(true);
+    });
+
+    test('should clear the language of an earlier call when reused with a data type', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', XSD.STRING, 'en')
+        .setObjectLiteral('Other', XSD.STRING);
+      expect(payload.getLanguage()).toBeUndefined();
+      expect(payload.getDataType()).toEqual(XSD.STRING);
+    });
+
+    test('should clear a language set before the literal', () => {
+      const payload = new AddStatementPayload()
+        .setLanguage('en')
+        .setObjectLiteral('Title');
+      expect(payload.getLanguage()).toBeUndefined();
+      expect(payload.getDataType()).toEqual(XSD.STRING);
+    });
+
+    test('should not change the payload when the call throws', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', XSD.STRING, 'en');
+      expect(() => payload.setObjectLiteral('Title', XSD.STRING, undefined, 'rtl'))
+        .toThrow('A direction requires a language');
+      expect(payload.getLanguage()).toEqual('en');
+    });
+
+    test('should accept rdf:langString with a language', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', RDF.LANG_STRING, 'en');
+      expect(payload.getDataType()).toEqual(RDF.LANG_STRING);
+      expect(payload.getLanguage()).toEqual('en');
+    });
+
+    test('should accept the full rdf:langString IRI with a language', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString', 'en');
+      expect(payload.getLanguage()).toEqual('en');
+    });
+
+    test('should accept rdf:dirLangString with a language and a direction', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('العنوان', RDF.DIR_LANG_STRING, 'ar', 'rtl');
+      expect(payload.getDataType()).toEqual(RDF.DIR_LANG_STRING);
+      expect(payload.getLanguage()).toEqual('ar');
+      expect(payload.getDirection()).toEqual('rtl');
+    });
+
+    test('should throw if rdf:dirLangString is used without a direction', () => {
+      expect(() => new AddStatementPayload().setObjectLiteral('Title', RDF.DIR_LANG_STRING, 'ar'))
+        .toThrow('requires a direction');
+    });
+
+    test('should throw if rdf:langString is used without a language', () => {
+      expect(() => new AddStatementPayload().setObjectLiteral('Title', RDF.LANG_STRING))
+        .toThrow('requires a language');
+    });
+
+    test('should throw if the full rdf:dirLangString IRI is used without a language', () => {
+      expect(() => new AddStatementPayload()
+        .setObjectLiteral('Title', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString'))
+        .toThrow('requires a language');
+    });
+
+    test('should throw if the full rdf:dirLangString IRI is used without a direction', () => {
+      expect(() => new AddStatementPayload()
+        .setObjectLiteral('Title', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString', 'ar'))
+        .toThrow('requires a direction');
+    });
+
+    test('should accept the full rdf:dirLangString IRI with a language and a direction', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('العنوان', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString', 'ar', 'rtl');
+      expect(payload.getDirection()).toEqual('rtl');
+    });
+
+    test('should accept the full xsd:string IRI with a language', () => {
+      const payload = new AddStatementPayload()
+        .setObjectLiteral('Title', 'http://www.w3.org/2001/XMLSchema#string', 'en');
+      expect(payload.getLanguage()).toEqual('en');
+    });
+
+    test('should throw if a language is combined with a non-string data type given as a full IRI', () => {
+      expect(() => new AddStatementPayload()
+        .setObjectLiteral('5', 'http://www.w3.org/2001/XMLSchema#integer', 'en'))
+        .toThrow('Only string data types support a language');
+    });
+  });
+
+  describe('setDirection()', () => {
+    test('should store a valid direction in lower case', () => {
+      const payload = new AddStatementPayload().setLanguage('ar').setDirection('RTL');
+      expect(payload.getDirection()).toEqual('rtl');
+    });
+
+    test('should throw if a direction is set without a language', () => {
+      expect(() => new AddStatementPayload().setDirection('ltr'))
+        .toThrow('A direction requires a language');
+    });
+
+    test('should clear the direction when set to undefined', () => {
+      const payload = new AddStatementPayload().setLanguage('en').setDirection('ltr').setDirection(undefined);
+      expect(payload.getDirection()).toBeUndefined();
+    });
+
+    test('should clear the direction when set to an empty string', () => {
+      const payload = new AddStatementPayload().setLanguage('en').setDirection('ltr').setDirection('');
+      expect(payload.getDirection()).toBeUndefined();
+    });
+
+    test('should allow clearing the direction without a language', () => {
+      expect(() => new AddStatementPayload().setDirection(undefined)).not.toThrow();
+    });
+
+    test('should throw for a falsy value other than undefined, null or empty string', () => {
+      expect(() => new AddStatementPayload().setDirection(0))
+        .toThrow('Invalid direction');
+    });
+
+    test('should throw for an unsupported direction', () => {
+      expect(() => new AddStatementPayload().setDirection('up'))
+        .toThrow("Invalid direction 'up'");
+    });
+
+    test('should make a language string a literal', () => {
+      const payload = new AddStatementPayload().setLanguage('ar').setDirection('ltr');
+      expect(payload.isLiteral()).toEqual(true);
     });
   });
 
