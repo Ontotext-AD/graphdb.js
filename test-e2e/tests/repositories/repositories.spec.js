@@ -10,7 +10,7 @@ describe('Repositories management', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should verify repositories', () => {

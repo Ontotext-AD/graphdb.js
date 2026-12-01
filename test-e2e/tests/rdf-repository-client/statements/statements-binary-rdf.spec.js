@@ -22,7 +22,7 @@ describe('Statements as binary RDF', () => {
   });
 
   afterAll(() => {
-    return Promise.all([Utils.deleteRepo('Test_repo'),
+    return Promise.all([Utils.deleteRepo(Config.testRepoId),
       Utils.deleteRepo('Test_repo_2')]);
   });
 

@@ -12,7 +12,7 @@ describe('Statements add and get', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should be able to add and get statements', () => {

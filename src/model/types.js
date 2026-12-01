@@ -13,4 +13,18 @@ const XSD = {
   BOOLEAN: 'xsd:boolean'
 };
 
-module.exports = {XSD};
+/**
+ * Data types from the RDF 1.2 schema.
+ *
+ * <code>LANG_STRING</code> requires a language and <code>DIR_LANG_STRING</code>
+ * requires a language and a base direction.
+ *
+ * @readonly
+ * @enum {string}
+ */
+const RDF = {
+  LANG_STRING: 'rdf:langString',
+  DIR_LANG_STRING: 'rdf:dirLangString'
+};
+
+module.exports = {XSD, RDF};

@@ -675,6 +675,22 @@ fs.readFile(file, (err, stream) => {
 });
 ```
 
+* Adding a literal with a language and an RDF 1.2 base direction (`"Title"@ar--rtl`). The direction is `ltr` or `rtl` and requires a language. Requires GraphDB 12. The data type is `RDF.DIR_LANG_STRING` (`rdf:dirLangString`), which also requires a direction
+
+```javascript
+const payload = new AddStatementPayload()
+  .setSubject('http://domain/resource/resource-1')
+  .setPredicate('http://domain/property/title')
+  .setObjectLiteral('العنوان', RDF.DIR_LANG_STRING, 'ar', 'rtl');
+// or
+// .setObjectLiteral('العنوان', XSD.STRING, 'ar', 'rtl');
+// .setObject('العنوان').setLanguage('ar').setDirection('rtl');
+
+return repository.add(payload).then(() => {
+    // do work
+});
+```
+
 * Executing a sparql update query
 
 ```javascript
@@ -725,7 +741,9 @@ const payload = new GetQueryPayload()
   // Literal with specified data type
   .addBinding('age', "\"24\"^^<http:\/\/www.w3.org\/2001\/XMLSchema#int>")
   // Literal with specified language tag according to RFC 3066
-  .addBinding('name', "\"abc\"@en-gb");
+  .addBinding('name', "\"abc\"@en-gb")
+  // Literal with a language and an RDF 1.2 base direction
+  .addBinding('name', "\"abc\"@ar--rtl");
 ```
 
 ### Transactions
