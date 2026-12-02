@@ -115,9 +115,54 @@ function processExports(moduleContent) {
 }
 
 
+/**
+ * Formats the text of a doc comment as a doc comment with the given indent.
+ *
+ * @param {string} comment the text between the opening and the closing of the doc comment
+ * @param {string} indent the indent of the declaration the doc comment belongs to
+ * @return {string} the doc comment
+ */
+function toJsDoc(comment, indent) {
+  const lines = comment.split('\n')
+    .map((line) => line.trim().replace(/^\*\s?/, ''))
+    .filter((line) => line.length > 0);
+  return [`${indent}/**`, ...lines.map((line) => `${indent} * ${line}`), `${indent} */`].join('\n');
+}
+
+/**
+ * Copies the <code>@deprecated</code> notes of the members of an object literal to the declaration tsc generated for
+ * it. tsc does not copy the doc comments of object literal members, so without this step a deprecated member would
+ * lose its note.
+ *
+ * @param {string} sourcePath the JavaScript file that defines the object literal
+ * @param {string} declarationPath the declaration file generated for that file
+ */
+function addDeprecatedMembers(sourcePath, declarationPath) {
+  const source = fs.readFileSync(sourcePath, 'utf8');
+  let declaration = fs.readFileSync(declarationPath, 'utf8');
+
+  // A doc comment without a nested comment end, followed by the name of the member it documents
+  const memberRegex = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*(\w+):/g;
+  for (const match of source.matchAll(memberRegex)) {
+    const [, comment, name] = match;
+    if (comment.includes('@deprecated')) {
+      const declarationRegex = new RegExp(`^(\\s*)(let ${name}: )`, 'm');
+      declaration = declaration.replace(declarationRegex,
+        (line, indent, rest) => `${toJsDoc(comment, indent)}\n${indent}${rest}`);
+    }
+  }
+
+  fs.writeFileSync(declarationPath, declaration, 'utf8');
+}
+
 const filePath = path.join(__dirname, '../src/index.js');
 const content = fs.readFileSync(filePath, 'utf8');
 const outputFile = path.join(__dirname, '../lib/index.d.ts');
 
 fs.writeFileSync(outputFile, processNamespaces(content), 'utf8');
+
+// The members of RDFMimeType are declared by tsc, which runs before this script
+addDeprecatedMembers(
+  path.join(__dirname, '../src/http/rdf-mime-type.js'),
+  path.join(__dirname, '../lib/http/rdf-mime-type.d.ts'));
 

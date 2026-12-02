@@ -12,7 +12,9 @@ the contribution flow for external contributors; these docs add the details.
 
 ## Golden rules
 
-1. Match the style already used in the surrounding code (Google style guide, enforced by `npm run lint`).
+1. Match the style already used in the surrounding code (Google style guide, enforced by `npm run lint`). One rule is
+   relaxed: `.eslintrc` turns off `max-len` for `src/`, so a line may be longer than Google's 80 columns. Keep lines
+   readable, and wrap them when it helps. The test lint (`.eslintrc-test`) does not set `max-len`.
 2. Keep the public API stable. A change to an exported class, method, or its documented behaviour is listed in
    `CHANGELOG.md`; a breaking one goes under **Breaking changes**.
 3. Extend the existing clients, services and configs (`RDFRepositoryClient`, `GraphDBServerClient`,

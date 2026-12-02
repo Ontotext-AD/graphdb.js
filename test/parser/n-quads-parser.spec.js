@@ -29,4 +29,15 @@ describe('NQuadsParser', () => {
   test('should not be a streaming parser', () => {
     expect(new NQuadsParser().isStreaming()).toBeFalsy();
   });
+
+  test('should parse a triple term in the object position to a Quad', () => {
+    const quads = new NQuadsParser().parse(
+        '<http://ex.org/s> <http://ex.org/p> <<( <http://ex.org/a> <http://ex.org/b> <http://ex.org/c> )>> <http://ex.org/g> .\n');
+
+    expect(quads.length).toEqual(1);
+    expect(quads[0].graph.value).toEqual('http://ex.org/g');
+    const tripleTerm = quads[0].object;
+    expect(tripleTerm.termType).toEqual('Quad');
+    expect(tripleTerm.subject.value).toEqual('http://ex.org/a');
+  });
 });

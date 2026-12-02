@@ -1,6 +1,8 @@
 const SparqlJsonResultParser = require('parser/sparql-json-result-parser');
 const RDFMimeType = require('http/rdf-mime-type');
 const QueryType = require('query/query-type');
+const testUtils = require('../utils');
+const {Readable} = require('stream');
 
 describe('SparqlJsonResultParser', () => {
   test('should create instance of underlying parser and store it as a member', () => {
@@ -37,5 +39,28 @@ describe('SparqlJsonResultParser', () => {
 
   test('should be a streaming parser', () => {
     expect(new SparqlJsonResultParser().isStreaming()).toBeTruthy();
+  });
+
+  test('should parse a triple term binding to a Quad', () => {
+    const results = {
+      head: {vars: ['t']},
+      results: {
+        bindings: [{
+          t: {type: 'triple', value: {
+            subject: {type: 'uri', value: 'http://ex.org/a'},
+            predicate: {type: 'uri', value: 'http://ex.org/b'},
+            object: {type: 'literal', value: 'x'}
+          }}
+        }]
+      }
+    };
+
+    return testUtils.readObjectsStream(new SparqlJsonResultParser().parse(
+        Readable.from([JSON.stringify(results)]), {queryType: QueryType.SELECT})).then((bindings) => {
+      expect(bindings.length).toEqual(1);
+      expect(bindings[0].t.termType).toEqual('Quad');
+      expect(bindings[0].t.subject.value).toEqual('http://ex.org/a');
+      expect(bindings[0].t.object.value).toEqual('x');
+    });
   });
 });
