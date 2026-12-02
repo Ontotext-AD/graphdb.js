@@ -20,7 +20,16 @@ describe('GetQueryPayload', () => {
 
   describe('setQueryLn', () => {
     test('should throw error when queryLn is not supported', () => {
-      expect(() => new GetQueryPayload().setQueryLn('unsupported')).toThrow(`Query language must be one of sparql,serql!`);
+      expect(() => new GetQueryPayload().setQueryLn('unsupported')).toThrow(`Query language must be one of sparql!`);
+    });
+
+    test('should throw error when queryLn is SeRQL', () => {
+      expect(() => new GetQueryPayload().setQueryLn('serql')).toThrow(`Query language must be one of sparql!`);
+    });
+
+    test('should set queryLn to SPARQL', () => {
+      const payload = new GetQueryPayload().setQueryLn(QueryLanguage.SPARQL);
+      expect(payload.params.queryLn).toEqual('sparql');
     });
   });
 
