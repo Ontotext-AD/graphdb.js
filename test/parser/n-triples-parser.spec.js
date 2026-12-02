@@ -18,6 +18,17 @@ describe('NTriplesParser', () => {
     expect(new NTriplesParser().getSupportedType()).toEqual(RDFMimeType.N_TRIPLES);
   });
 
+  test('should use the registered application/n-triples MIME type', () => {
+    expect(new NTriplesParser().getSupportedType()).toEqual('application/n-triples');
+  });
+
+  test('should parse N-Triples content into quads', () => {
+    const quads = new NTriplesParser().parse(
+      '<http://example.com/s> <http://example.com/p> "o" .\n');
+    expect(quads).toHaveLength(1);
+    expect(quads[0].subject.value).toEqual('http://example.com/s');
+  });
+
   test('should invoke underlying parser', () => {
     const parserInstance = new NTriplesParser();
     parserInstance.parser.parse = jest.fn();

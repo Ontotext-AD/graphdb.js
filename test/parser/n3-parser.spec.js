@@ -18,6 +18,17 @@ describe('N3Parser', () => {
     expect(new N3Parser().getSupportedType()).toEqual(RDFMimeType.N3);
   });
 
+  test('should use the registered text/n3 MIME type', () => {
+    expect(new N3Parser().getSupportedType()).toEqual('text/n3');
+  });
+
+  test('should parse N3 content into quads', () => {
+    const quads = new N3Parser().parse(
+      '@prefix ex: <http://example.com/> . ex:s ex:p "o" .');
+    expect(quads).toHaveLength(1);
+    expect(quads[0].subject.value).toEqual('http://example.com/s');
+  });
+
   test('should invoke underlying parser', () => {
     const parserInstance = new N3Parser();
     parserInstance.parser.parse = jest.fn();

@@ -883,9 +883,9 @@ Multiple parsers could be registered for different response types.
 The library provides convenient parser wrappers for the rdf formats using third party libraries:
 
 * `text/turtle`: TurtleParser ([N3](https://github.com/rdfjs/N3.js))
-* `text/rdf+n3`: N3parser ([N3](https://github.com/rdfjs/N3.js))
+* `text/n3`: N3parser ([N3](https://github.com/rdfjs/N3.js))
 * `text/x-nquads`: NQuadsParser ([N3](https://github.com/rdfjs/N3.js))
-* `text/plain` (`N-Triples`): NTriplesParser ([N3](https://github.com/rdfjs/N3.js))
+* `application/n-triples`: NTriplesParser ([N3](https://github.com/rdfjs/N3.js))
 * `application/x-trig`: TrigParser ([N3](https://github.com/rdfjs/N3.js))
 * `application/ld-json`: JsonLDParser ([jsonld-streaming-parser](https://github.com/rubensworks/jsonld-streaming-parser.js))
 * `application/rdf+xml`: RDFXmlParser ([rdfxml-streaming-parser](https://github.com/rdfjs/rdfxml-streaming-parser.js))
