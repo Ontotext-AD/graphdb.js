@@ -1,5 +1,4 @@
 const NTriplesParser = require('parser/n-triples-parser');
-const RDFMimeType = require('http/rdf-mime-type');
 
 describe('NTriplesParser', () => {
   test('should create instance of underlying parser and store it as a member', () => {
@@ -15,7 +14,14 @@ describe('NTriplesParser', () => {
   });
 
   test('should return supported type', () => {
-    expect(new NTriplesParser().getSupportedType()).toEqual(RDFMimeType.N_TRIPLES);
+    expect(new NTriplesParser().getSupportedType()).toEqual('application/n-triples');
+  });
+
+  test('should parse N-Triples content into quads', () => {
+    const quads = new NTriplesParser().parse(
+      '<http://example.com/s> <http://example.com/p> "o" .\n');
+    expect(quads).toHaveLength(1);
+    expect(quads[0].subject.value).toEqual('http://example.com/s');
   });
 
   test('should invoke underlying parser', () => {
