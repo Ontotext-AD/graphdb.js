@@ -111,7 +111,7 @@ class StatementsService extends Service {
     let quads;
     if (payload.isLiteral()) {
       quads = TermConverter.getLiteralQuads(subject, predicate, object, context,
-        payload.getDataType(), payload.getLanguage());
+        payload.getDataType(), payload.getLanguage(), payload.getDirection());
     } else {
       quads = TermConverter.getQuads(subject, predicate, object, context);
     }

@@ -5,8 +5,7 @@ const StringUtils = require('../util/string-utils');
 const base64url = require('base64url');
 const ENCODED_RDFSTAR_TRIPLE_PREFIX = 'urn:rdf4j:triple:';
 const ENCODED_TRIPLE_TERM_PREFIX = 'urn:rdf4j:tripleTerm:';
-const XSD_PREFIX = 'xsd:';
-const XSD_NAMESPACE = 'http://www.w3.org/2001/XMLSchema#';
+const {expandPrefix: expandNamespacePrefix} = require('./namespaces');
 
 /**
  * Utility class for converting strings to terms, terms to quads and
@@ -51,13 +50,21 @@ class TermConverter {
    * @param {(string|string[])} [contexts] the quad's context
    * @param {string} type the quad's data type
    * @param {string} language the quad's literal language
+   * @param {string} [direction] the base direction of the language string,
+   * <code>ltr</code> or <code>rtl</code>
    * @return {Quad[]} a collection of quads constructed from the provided params
+   * @throws {Error} if a direction is provided without a language
    */
-  static getLiteralQuads(subject, predicate, object, contexts, type, language) {
+  static getLiteralQuads(subject, predicate, object, contexts, type, language,
+      direction) {
     let objectTerm;
     if (language) {
-      objectTerm = TermConverter.toObjectWithLanguage(object, language);
+      objectTerm = TermConverter.toObjectWithLanguage(object, language,
+        direction);
     } else {
+      if (direction) {
+        throw new Error('A direction requires a language');
+      }
       objectTerm = TermConverter.toObjectWithDataType(object, type);
     }
     return TermConverter.toQuads(subject, predicate, objectTerm, contexts);
@@ -213,12 +220,21 @@ class TermConverter {
   /**
    * Converts the provided object and language to a Literal term.
    *
+   * The direction is passed to n3 as a separate option, so the literal gets
+   * the RDF 1.2 <code>rdf:dirLangString</code> datatype and is serialized as
+   * <code>"value"@language--direction</code>.
+   *
    * @private
    * @param {string} object the value to convert
    * @param {string} language the object's language
+   * @param {string} [direction] the base direction, <code>ltr</code> or
+   * <code>rtl</code>
    * @return {Literal} the provided object as Literal
    */
-  static toObjectWithLanguage(object, language) {
+  static toObjectWithLanguage(object, language, direction) {
+    if (direction) {
+      return literal(object, {language, direction});
+    }
     return literal(object, language);
   }
 
@@ -231,22 +247,20 @@ class TermConverter {
    * @return {Literal} the provided object as Literal
    */
   static toObjectWithDataType(object, dataType) {
-    return literal(object, namedNode(TermConverter.expandXsdPrefix(dataType)));
+    return literal(object, namedNode(TermConverter.expandPrefix(dataType)));
   }
 
   /**
-   * Expands the <code>xsd:</code> prefix of the provided data type to the XSD
-   * namespace. Any other data type is returned as is.
+   * Expands the <code>xsd:</code> and <code>rdf:</code> prefixes of the
+   * provided data type to their namespaces. Any other data type is returned as
+   * is.
    *
    * @private
    * @param {string} dataType the data type to expand
    * @return {string} the data type as a full IRI
    */
-  static expandXsdPrefix(dataType) {
-    if (dataType.startsWith(XSD_PREFIX)) {
-      return XSD_NAMESPACE + dataType.substring(XSD_PREFIX.length);
-    }
-    return dataType;
+  static expandPrefix(dataType) {
+    return expandNamespacePrefix(dataType);
   }
 
   /**

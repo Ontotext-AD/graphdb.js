@@ -10,7 +10,7 @@ describe('Manage namespaces', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should be able to create and delete namespaces', () => {

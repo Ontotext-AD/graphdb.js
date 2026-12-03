@@ -12,7 +12,7 @@ describe('Update query', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should make an INSERT query, verify the data has been inserted in a named graph and drop the graph', () => {

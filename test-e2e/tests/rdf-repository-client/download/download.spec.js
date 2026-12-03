@@ -12,7 +12,7 @@ describe('Download', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should download data as stream in turtle format', () => {

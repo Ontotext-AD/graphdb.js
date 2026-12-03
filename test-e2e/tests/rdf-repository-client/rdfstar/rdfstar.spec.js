@@ -29,7 +29,7 @@ describe('RDFStar support', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test.skip('Should get RDFStar triples as string when no appropriate parser', () => {

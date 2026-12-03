@@ -12,7 +12,7 @@ describe('Query parameters', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should make queries with inference parameter', () => {

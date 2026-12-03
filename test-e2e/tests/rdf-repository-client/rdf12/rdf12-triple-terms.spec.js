@@ -1,12 +1,17 @@
 const {RDFRepositoryClient, GetStatementsPayload} = require('graphdb').repository;
-const {JsonLDParser} = require('graphdb').parser;
+const {
+  TurtleParser,
+  TriGParser,
+  NTriplesParser,
+  NQuadsParser,
+  N3Parser,
+  RDFXmlParser,
+  JsonLDParser,
+  SparqlJsonResultParser,
+  SparqlXmlResultParser
+} = require('graphdb').parser;
 const {GetQueryPayload, UpdateQueryPayload, QueryType, QueryLanguage} = require('graphdb').query;
 const {RDFMimeType} = require('graphdb').http;
-const {Readable} = require('stream');
-const N3 = require('n3');
-const {RdfXmlParser} = require('rdfxml-streaming-parser');
-const {SparqlJsonParser} = require('sparqljson-parse');
-const {SparqlXmlParser} = require('sparqlxml-parse');
 const Utils = require('utils.js');
 const Config = require('config.js');
 
@@ -54,65 +59,25 @@ function collect(stream) {
 }
 
 /**
- * Normalizes whatever the client returns for a response body to text. The client may hand back a string, a Buffer or
- * an already parsed JSON value (axios parses JSON content types, which is what happens for JSON-LD).
+ * The client resolves with a stream for streaming parsers (RDF/XML, JSON-LD, SPARQL results) and with the parsed
+ * array for the others. Both are normalized to an array here.
  */
-function toText(response) {
-  if (typeof response === 'string') {
-    return response;
-  }
-  if (Buffer.isBuffer(response)) {
-    return response.toString('utf8');
-  }
-  return JSON.stringify(response);
+function toItems(result) {
+  return result && typeof result.on === 'function' ? collect(result) : Promise.resolve(result);
 }
 
 function getStatements(mimeType) {
   const payload = new GetStatementsPayload().setResponseType(mimeType);
-  return rdfClient.get(payload).then(toText);
+  return rdfClient.get(payload).then(toItems);
 }
 
-/**
- * rdfClient.query() resolves with a stream, which has to be read before the body can be used.
- */
 function runQuery(query, queryType, mimeType) {
   const payload = new GetQueryPayload()
     .setQuery(query)
     .setQueryType(queryType)
     .setResponseType(mimeType)
     .setQueryLn(QueryLanguage.SPARQL);
-  return rdfClient.query(payload).then((response) => {
-    if (response && typeof response.on === 'function') {
-      return Utils.readStream(response);
-    }
-    return response;
-  }).then(toText);
-}
-
-function parseWithN3(format) {
-  return (text) => Promise.resolve(new N3.Parser({format}).parse(text));
-}
-
-function parseRdfXml(text) {
-  // rdfxml-streaming-parser only emits triple terms when the document declares rdf:version="1.2". Without it, they
-  // are dropped silently, so fail early with a clear message instead of a confusing missing-term assertion.
-  if (!/version\s*=\s*["']1\.2["']/.test(text)) {
-    throw new Error('The RDF/XML response does not declare rdf:version="1.2", so triple terms cannot be parsed.');
-  }
-  return collect(Readable.from([text]).pipe(new RdfXmlParser()));
-}
-
-// The client's own JSON-LD parser turns the triple terms that GraphDB encodes as IRIs into Quad terms.
-function parseJsonLd(text) {
-  return collect(new JsonLDParser().parse(Readable.from([text])));
-}
-
-function parseSparqlJson(text) {
-  return Promise.resolve(new SparqlJsonParser().parseJsonResults(JSON.parse(text)));
-}
-
-function parseSparqlXml(text) {
-  return Promise.resolve(new SparqlXmlParser().parseXmlResultsStream(Readable.from([text]))).then(collect);
+  return rdfClient.query(payload).then(toItems);
 }
 
 // Result rows are plain objects keyed by variable name; also support Bindings-like objects.
@@ -136,6 +101,11 @@ function reifiedTriple(quads, reifier) {
 }
 
 function expectInsertedData(quads) {
+  // The RDF/XML parser only keeps triple terms when the document declares rdf:version="1.2". Without it the triple
+  // terms are dropped silently, so name that cause instead of failing with a bare missing-term assertion.
+  if (!reifiedTriple(quads, `${EX}statement1`)) {
+    throw new Error('No triple term was read. For RDF/XML, the response must declare rdf:version="1.2".');
+  }
   expectTripleTerm(reifiedTriple(quads, `${EX}statement1`), `${EX}alice`, `${EX}knows`, `${EX}bob`);
   expectTripleTerm(reifiedTriple(quads, `${EX}statement2`), `${EX}carol`, `${EX}name`, 'Carol');
 
@@ -159,54 +129,65 @@ function expectSelectRows(rows) {
 
 const rdfClient = new RDFRepositoryClient(Config.restApiConfig);
 
-// [name, response mime type, parser from response text to an array of quads]
-// GraphDB's N3 serialization is Turtle-compatible, so it is read with the Turtle parser.
+// [name, response mime type]
+// GraphDB's N3 serialization is Turtle-compatible, and is read with the N3 parser.
 const RDF_FORMATS = [
-  ['Turtle', RDFMimeType.TURTLE, parseWithN3('text/turtle')],
-  ['TriG', RDFMimeType.TRIG, parseWithN3('application/trig')],
-  ['N-Triples', RDFMimeType.N_TRIPLES, parseWithN3('application/n-triples')],
-  ['N-Quads', RDFMimeType.N_QUADS, parseWithN3('application/n-quads')],
-  ['N3', RDFMimeType.N3, parseWithN3('text/turtle')],
-  ['RDF/XML', RDFMimeType.RDF_XML, parseRdfXml],
-  ['JSON-LD', RDFMimeType.JSON_LD, parseJsonLd]
+  ['Turtle', RDFMimeType.TURTLE],
+  ['TriG', RDFMimeType.TRIG],
+  ['N-Triples', RDFMimeType.N_TRIPLES],
+  ['N-Quads', RDFMimeType.N_QUADS],
+  ['N3', RDFMimeType.N3],
+  ['RDF/XML', RDFMimeType.RDF_XML],
+  ['JSON-LD', RDFMimeType.JSON_LD]
 ];
 
-// [name, response mime type, parser from response text to an array of result rows]
+// [name, response mime type]
 const SPARQL_RESULT_FORMATS = [
-  ['SPARQL JSON', RDFMimeType.SPARQL_RESULTS_JSON, parseSparqlJson],
-  ['SPARQL XML', RDFMimeType.SPARQL_RESULTS_XML, parseSparqlXml]
+  ['SPARQL JSON', RDFMimeType.SPARQL_RESULTS_JSON],
+  ['SPARQL XML', RDFMimeType.SPARQL_RESULTS_XML]
 ];
 
 describe('RDF 1.2 triple terms', () => {
   beforeAll(async () => {
+    // The client parses every response with the library's own parsers, as users get them
+    rdfClient.registerParser(new TurtleParser());
+    rdfClient.registerParser(new TriGParser());
+    rdfClient.registerParser(new NTriplesParser());
+    rdfClient.registerParser(new NQuadsParser());
+    rdfClient.registerParser(new N3Parser());
+    rdfClient.registerParser(new RDFXmlParser());
+    rdfClient.registerParser(new JsonLDParser());
+    rdfClient.registerParser(new SparqlJsonResultParser());
+    rdfClient.registerParser(new SparqlXmlResultParser());
+
     await Utils.createRepo(Config.testRepoPath);
     await rdfClient.update(new UpdateQueryPayload().setQuery(INSERT_QUERY));
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   describe('getStatements', () => {
-    test.each(RDF_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType, parse) => {
-      const text = await getStatements(mimeType);
-      expect(text.length).toBeGreaterThan(0);
-      expectInsertedData(await parse(text));
+    test.each(RDF_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType) => {
+      const quads = await getStatements(mimeType);
+      expect(quads.length).toBeGreaterThan(0);
+      expectInsertedData(quads);
     });
   });
 
   describe('CONSTRUCT', () => {
-    test.each(RDF_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType, parse) => {
-      const text = await runQuery(CONSTRUCT_QUERY, QueryType.CONSTRUCT, mimeType);
-      expect(text.length).toBeGreaterThan(0);
-      expectInsertedData(await parse(text));
+    test.each(RDF_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType) => {
+      const quads = await runQuery(CONSTRUCT_QUERY, QueryType.CONSTRUCT, mimeType);
+      expect(quads.length).toBeGreaterThan(0);
+      expectInsertedData(quads);
     });
   });
 
   describe('SELECT', () => {
-    test.each(SPARQL_RESULT_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType, parse) => {
-      const text = await runQuery(SELECT_QUERY, QueryType.SELECT, mimeType);
-      expectSelectRows(await parse(text));
+    test.each(SPARQL_RESULT_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType) => {
+      const rows = await runQuery(SELECT_QUERY, QueryType.SELECT, mimeType);
+      expectSelectRows(rows);
     });
   });
 });

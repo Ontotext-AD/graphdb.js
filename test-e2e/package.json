@@ -19,7 +19,9 @@
     "graphdb": "^3.0.4",
     "jest": "^29.7.0",
     "jest-junit": "^17.0.0",
-    "n3": "^2.13.12"
+    "n3": "^2.13.12",
+    "rdfxml-streaming-parser": "^3.3.0",
+    "sparqlxml-parse": "^3.3.0"
   },
   "overrides": {
     "graphdb": {
