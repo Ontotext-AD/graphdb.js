@@ -50,13 +50,19 @@
   * `ClientConfig.disableAuthentication()` returns the `ClientConfig` so calls can be chained; it returned nothing before
 
 * **Default Headers**: `setDefaultHeaders()` merges the given headers into the existing default headers instead of replacing them
+* The JSON-LD parser fails the response stream with an error when an encoded triple term IRI (`urn:rdf4j:tripleTerm:*` or `urn:rdf4j:triple:*`) cannot be decoded or parsed. Previously the IRI was returned as a plain NamedNode without an error. Callers that relied on receiving that IRI must handle the error instead.
+* Streaming parsers (JSON-LD, RDF/XML and the SPARQL JSON and XML result parsers) no longer return content that is not a stream unchanged. A string or Buffer is parsed as a single chunk, and an empty string yields no results. Any other content, such as `null` or `undefined`, rejects the request with an error instead of resolving to the raw value.
 
 **New features:**
+* Added `RdfVersion`, exported from `http`, to ask GraphDB for the RDF version of the RDF responses (`1.1`, `1.2-basic` or `1.2`). Set it for a client with `RepositoryClientConfig.setRdfVersion`, or for a request with `GetStatementsPayload.setRdfVersion` and `GetQueryPayload.setRdfVersion`; the request's version wins, and transactions use the client's version. Without a version the server default applies, as before. The version is never sent for SPARQL results.
 * Added `BooleanResultParser`, exported from `parser`, which resolves `text/boolean` results to `true` or `false`. It is registered by default in the repository clients.
 * GraphDB 12 support with RDF 1.2. GraphDB 12 returns RDF 1.2 by default (`graphdb.default.rdf.writer.version`, GDB-14480), which includes support for triple terms (`<<( s p o )>>` syntax in Turtle, TriG, and N-Triples formats). The library now correctly parses these responses.
-* JSON-LD parser now converts Base64-encoded triple term IRIs (`urn:rdf4j:tripleTerm:*` from GraphDB 12, and `urn:rdf4j:triple:*` from GraphDB 11) to RDF/JS Quad objects with the triple as the object.
+* JSON-LD parser now converts Base64-encoded triple term IRIs (`urn:rdf4j:tripleTerm:*` from GraphDB 12, and `urn:rdf4j:triple:*` from GraphDB 11) to RDF/JS Quad objects with the triple as the object. Triple terms nested in other triple terms are converted at every depth.
 * Added E2E tests for RDF 1.2 triple terms to verify parsing correctness with GraphDB 12.
 * Earlier versions (GraphDB 11 and earlier) remain fully supported with RDF 1.1.
+
+**Bug fixes:**
+* Fixed CONSTRUCT and DESCRIBE queries failing with `TypeError: input.startsWith is not a function` when a non-streaming parser is registered for the response type, such as `TurtleParser`, `TriGParser` or `NTriplesParser`. The query result is a stream, and these parsers now read it in full as text before parsing.
 
 ## 4.1.0 (2026-10-30)
 * Tested with GraphDB 11.5.2. Since GraphDB 11.4.0, the repository configuration contains the `storageEncryption` parameter.

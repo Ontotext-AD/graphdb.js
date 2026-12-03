@@ -1,5 +1,5 @@
 const {RDFRepositoryClient, GetStatementsPayload} = require('graphdb').repository;
-const {JsonLDParser} = require('graphdb').parser;
+const {JsonLDParser, NTriplesParser, TriGParser, TurtleParser} = require('graphdb').parser;
 const {GetQueryPayload, UpdateQueryPayload, QueryType, QueryLanguage} = require('graphdb').query;
 const {RDFMimeType} = require('graphdb').http;
 const {Readable} = require('stream');
@@ -40,6 +40,10 @@ const SELECT_QUERY = `
 
 const CONSTRUCT_QUERY = `
   CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }
+`;
+
+const DESCRIBE_QUERY = `
+  DESCRIBE <${EX}statement1>
 `;
 
 // --- helpers -----------------------------------------------------------------------------------------------------
@@ -200,6 +204,42 @@ describe('RDF 1.2 triple terms', () => {
       const text = await runQuery(CONSTRUCT_QUERY, QueryType.CONSTRUCT, mimeType);
       expect(text.length).toBeGreaterThan(0);
       expectInsertedData(await parse(text));
+    });
+  });
+
+  // A registered parser gets the query result, which the client returns as a stream. The parser must read it as text,
+  // so the quads are returned, not the stream or an error.
+  describe('CONSTRUCT and DESCRIBE with a registered parser', () => {
+    test.each([
+      ['Turtle', TurtleParser, RDFMimeType.TURTLE],
+      ['TriG', TriGParser, RDFMimeType.TRIG],
+      ['N-Triples', NTriplesParser, RDFMimeType.N_TRIPLES]
+    ])('Should return triple terms as Quad terms from a registered %s parser', async (name, ParserClass, mimeType) => {
+      const client = new RDFRepositoryClient(Config.restApiConfig);
+      client.registerParser(new ParserClass());
+
+      const quads = await client.query(new GetQueryPayload()
+        .setQuery(CONSTRUCT_QUERY)
+        .setQueryType(QueryType.CONSTRUCT)
+        .setResponseType(mimeType)
+        .setQueryLn(QueryLanguage.SPARQL));
+      expectInsertedData(quads);
+    });
+
+    test.each([
+      ['Turtle', TurtleParser, RDFMimeType.TURTLE],
+      ['TriG', TriGParser, RDFMimeType.TRIG],
+      ['N-Triples', NTriplesParser, RDFMimeType.N_TRIPLES]
+    ])('Should describe a reified triple term as a Quad term with a registered %s parser', async (name, ParserClass, mimeType) => {
+      const client = new RDFRepositoryClient(Config.restApiConfig);
+      client.registerParser(new ParserClass());
+
+      const quads = await client.query(new GetQueryPayload()
+        .setQuery(DESCRIBE_QUERY)
+        .setQueryType(QueryType.DESCRIBE)
+        .setResponseType(mimeType)
+        .setQueryLn(QueryLanguage.SPARQL));
+      expectTripleTerm(reifiedTriple(quads, `${EX}statement1`), `${EX}alice`, `${EX}knows`, `${EX}bob`);
     });
   });
 

@@ -9,6 +9,8 @@ const {quad} = DataFactory;
 
 /**
  * Transform stream that converts encoded triple terms to Quad objects.
+ * Triple terms may be nested, so the conversion is applied recursively.
+ * Malformed encoded triple terms fail the stream instead of passing through.
  * @class
  * @private
  */
@@ -28,7 +30,7 @@ class TripleTermTransform extends Transform {
    */
   _transform(quadOrTriple, encoding, callback) {
     try {
-      const transformed = this._convertTripleTerms(quadOrTriple);
+      const transformed = this._convertQuad(quadOrTriple);
       callback(null, transformed);
     } catch (error) {
       callback(error);
@@ -36,60 +38,69 @@ class TripleTermTransform extends Transform {
   }
 
   /**
-   * Convert triple terms encoded as Base64 IRIs to actual Quad objects.
+   * Convert the subject and object of a quad, if they are encoded triple terms.
    * @param {Quad} inputQuad
    * @return {Quad}
    * @private
    */
-  _convertTripleTerms(inputQuad) {
-    if (!inputQuad || !inputQuad.object) {
+  _convertQuad(inputQuad) {
+    if (!inputQuad) {
       return inputQuad;
     }
-
-    const obj = inputQuad.object;
-    if (obj.termType === 'NamedNode') {
-      const decodedTriple = TermConverter.fromBase64RdfStarTriple(obj.value);
-      const tripleQuad = this._parseTripleTerm(decodedTriple);
-      if (tripleQuad) {
-        return quad(inputQuad.subject, inputQuad.predicate, tripleQuad,
-          inputQuad.graph);
-      }
+    const subject = this._convertTerm(inputQuad.subject);
+    const object = this._convertTerm(inputQuad.object);
+    if (subject === inputQuad.subject && object === inputQuad.object) {
+      return inputQuad;
     }
-
-    return inputQuad;
+    return quad(subject, inputQuad.predicate, object, inputQuad.graph);
   }
 
   /**
-   * Parse triple term string to a Quad object.
-   * @param {string} tripleStr
-   * @return {Quad|null}
+   * Convert a term to a Quad if it is an encoded triple term IRI.
+   * Any other term is returned unchanged.
+   * @param {Term} term
+   * @return {Term}
    * @private
    */
-  _parseTripleTerm(tripleStr) {
-    if (!tripleStr) {
-      return null;
+  _convertTerm(term) {
+    if (!term || term.termType !== 'NamedNode') {
+      return term;
     }
+    const decoded = TermConverter.fromBase64RdfStarTriple(term.value);
+    if (decoded === term.value) {
+      return term;
+    }
+    return this._parseTripleTerm(decoded, term.value);
+  }
 
-    let content = tripleStr;
-    if (content.startsWith('<<(') && content.endsWith(')>>')) {
-      content = content.slice(3, -3);
-    } else if (content.startsWith('<<') && content.endsWith('>>')) {
-      content = content.slice(2, -2);
+  /**
+   * Parse a decoded triple term string to a Quad object.
+   * @param {string} tripleStr the decoded triple term, e.g. <<( s p o )>>
+   * @param {string} encoded the encoded IRI, used for error messages
+   * @return {Quad}
+   * @throws {Error} if the triple term is malformed
+   * @private
+   */
+  _parseTripleTerm(tripleStr, encoded) {
+    let content;
+    if (tripleStr.startsWith('<<(') && tripleStr.endsWith(')>>')) {
+      content = tripleStr.slice(3, -3);
+    } else if (tripleStr.startsWith('<<') && tripleStr.endsWith('>>')) {
+      content = tripleStr.slice(2, -2);
     } else {
-      return null;
+      throw new Error(`Malformed encoded triple term: ${encoded}`);
     }
 
+    let quads;
     try {
-      const parser = new (require('n3').Parser)();
-      const quads = parser.parse(`${content} .`);
-      if (quads.length > 0) {
-        return quads[0];
-      }
-    } catch (e) {
-      // Parsing failed, return null
+      quads = new N3.Parser().parse(`${content} .`);
+    } catch (error) {
+      throw new Error(`Malformed encoded triple term: ${encoded} (${error.message})`);
     }
-
-    return null;
+    if (quads.length !== 1) {
+      throw new Error(`Malformed encoded triple term: ${encoded}`);
+    }
+    return this._convertQuad(quads[0]);
   }
 }
 

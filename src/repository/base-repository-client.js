@@ -8,6 +8,7 @@ const HttpResponse = require('../http/http-response');
 const LoggingUtils = require('../logging/logging-utils');
 const AuthenticationService = require('../service/authentication-service');
 const BooleanResultParser = require('../parser/boolean-result-parser');
+const {Readable} = require('stream');
 
 /**
  * Set of HTTP status codes for which requests could be re-attempted.
@@ -104,34 +105,90 @@ class BaseRepositoryClient {
    * returns the content untouched. If <code>contentType</code> is provided it
    * should be an instance of {@link RDFMimeType} enum and is used as a key
    * for selecting appropriate parser from the parsers registry.
-   * Parsing can be synchronous or asynchronous.
+   * Parsing can be synchronous or asynchronous. The elapsed time is logged
+   * when the parsing completes: when the returned Promise settles, or when
+   * the returned stream closes.
+   *
+   * A streaming parser accepts a stream, or a string or Buffer which is read
+   * as a single chunk. A parser that is not streaming takes text, so a stream
+   * is read in full before it is parsed. Any other content, such as null or
+   * undefined, is rejected with an error.
    *
    * @protected
-   * @param {string} content
+   * @param {string|NodeJS.ReadableStream} content
    * @param {string} responseType
    * @param {Object} [parserConfig] optional parser configuration
-   * @return {(string|Term|Term[]|Promise)}
+   * @return {(string|Term|Term[]|Promise|NodeJS.ReadableStream)}
+   * @throws {Error} if a streaming parser is given content that is neither a
+   * stream, a string nor a Buffer
    */
   parse(content, responseType, parserConfig = {}) {
-    if (!this.parserRegistry.get(responseType)) {
+    const parser = this.parserRegistry.get(responseType);
+    if (!parser) {
       return content;
     }
-    const parser = this.parserRegistry.get(responseType);
 
-    // If streaming parser but content is not a stream, return as-is
-    if (parser.isStreaming()) {
-      if (!content || typeof content.on !== 'function') {
-        return content;
+    let input = content;
+    if (parser.isStreaming() && !BaseRepositoryClient.isStream(content)) {
+      if (typeof content !== 'string' && !Buffer.isBuffer(content)) {
+        throw new Error(`Streaming parser for ${responseType} expects a stream, a string or a Buffer, got ${content === null ? 'null' : typeof content}`);
       }
+      input = Readable.from([content]);
     }
 
     const startTime = Date.now();
-    const parsed = parser.parse(content, parserConfig);
-    const elapsedTime = Date.now() - startTime;
+    const logParsed = () => {
+      const elapsedTime = Date.now() - startTime;
+      this.logger.debug({elapsedTime, responseType}, 'Parsed content');
+    };
 
-    this.logger.debug({elapsedTime, responseType}, 'Parsed content');
+    let parsed;
+    if (!parser.isStreaming() && BaseRepositoryClient.isStream(content)) {
+      parsed = BaseRepositoryClient.readText(content)
+        .then((text) => parser.parse(text, parserConfig));
+    } else {
+      parsed = parser.parse(input, parserConfig);
+    }
+    if (parsed && typeof parsed.then === 'function') {
+      return parsed.then((value) => {
+        logParsed();
+        return value;
+      }, (error) => {
+        logParsed();
+        throw error;
+      });
+    }
+    if (BaseRepositoryClient.isStream(parsed)) {
+      // 'close' is emitted after 'end' or a failure, without adding an
+      // 'error' listener that would hide unhandled errors.
+      parsed.once('close', logParsed);
+    }
     return parsed;
   }
+
+  /**
+   * @private
+   * @param {*} value
+   * @return {boolean} whether the value is a readable stream
+   */
+  static isStream(value) {
+    return !!value && typeof value.on === 'function';
+  }
+
+  /**
+   * @private
+   * @param {NodeJS.ReadableStream} stream the stream to read
+   * @return {Promise<string>} the whole content of the stream as UTF-8 text
+   */
+  static readText(stream) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+      stream.on('error', reject);
+      stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+  }
+
 
   /**
    * Executor for http requests. It passes the provided HTTP request builder
