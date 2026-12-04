@@ -50,6 +50,7 @@
   * `ClientConfig.disableAuthentication()` returns the `ClientConfig` so calls can be chained; it returned nothing before
 
 * **Default Headers**: `setDefaultHeaders()` merges the given headers into the existing default headers instead of replacing them
+* Fixed `QueryLanguage` to contain only `SPARQL`, the only query language GraphDB accepts. `QueryLanguage.SERQL` is removed, so `GetQueryPayload.setQueryLn` now throws for `serql`; GraphDB rejects SeRQL with `400 Unknown query language: serql`. Code that passed `QueryLanguage.SERQL` or `'serql'` must be removed.
 
 **New features:**
 * Added `BooleanResultParser`, exported from `parser`, which resolves `text/boolean` results to `true` or `false`. It is registered by default in the repository clients.

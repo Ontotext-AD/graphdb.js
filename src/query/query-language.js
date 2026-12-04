@@ -1,5 +1,5 @@
 /**
- * Supported query languages.
+ * Supported query languages. SPARQL is the only query language GraphDB accepts.
  *
  * @readonly
  * @enum {string}
@@ -7,8 +7,7 @@
  * @author Svilen Velikov
  */
 const QueryLanguage = {
-  SPARQL: 'sparql',
-  SERQL: 'serql'
+  SPARQL: 'sparql'
 };
 
 module.exports = QueryLanguage;
