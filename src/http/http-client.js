@@ -1,9 +1,20 @@
 const axios = require('axios');
-const {v4: uuidv4} = require('uuid');
-const qs = require('qs');
+const {randomUUID} = require('crypto');
 const ConsoleLogger = require('../logging/console-logger');
 
 const REQUEST_ID_HEADER = 'x-request-id';
+
+/**
+ * Percent-encodes a query parameter key or value. It encodes the characters
+ * that encodeURIComponent leaves unescaped (`!'()*`), so the output matches the
+ * RFC 3986 encoding the RDF4J server has always received.
+ *
+ * @private
+ * @param {*} value the key or value to encode
+ * @return {string} the encoded value
+ */
+const encodeParam = (value) => encodeURIComponent(String(value))
+  .replace(/[!'()*]/g, (c) => `%${c.codePointAt(0).toString(16).toUpperCase()}`);
 
 /**
  * Promise based HTTP client that delegates requests to Axios.
@@ -132,7 +143,7 @@ class HttpClient {
    * @param {HttpRequestBuilder} requestBuilder
    */
   addXRequestIdHeader(requestBuilder) {
-    requestBuilder.addHeader(REQUEST_ID_HEADER, uuidv4());
+    requestBuilder.addHeader(REQUEST_ID_HEADER, randomUUID());
   }
 
   /**
@@ -167,6 +178,8 @@ class HttpClient {
    * the RDF4J server.
    *
    * It ignores any null or undefined parameters and repeats array parameters.
+   * Nested objects are written in bracket notation (<code>filter[type]=x</code>)
+   * and Dates are written as ISO 8601 strings. Functions are ignored.
    *
    * @private
    * @static
@@ -174,10 +187,25 @@ class HttpClient {
    * @return {string} the serialized parameters
    */
   static paramsSerializer(params) {
-    return qs.stringify(params, {
-      arrayFormat: 'repeat',
-      skipNulls: true
-    });
+    const pairs = [];
+
+    const append = (key, value) => {
+      if (value === null || value === undefined || typeof value === 'function') {
+        return;
+      }
+      if (Array.isArray(value)) {
+        value.forEach((item) => append(key, item));
+      } else if (value instanceof Date) {
+        pairs.push(`${encodeParam(key)}=${encodeParam(value.toISOString())}`);
+      } else if (typeof value === 'object' && !Buffer.isBuffer(value)) {
+        Object.keys(value).forEach((name) => append(`${key}[${name}]`, value[name]));
+      } else {
+        pairs.push(`${encodeParam(key)}=${encodeParam(value)}`);
+      }
+    };
+
+    Object.keys(params || {}).forEach((key) => append(key, params[key]));
+    return pairs.join('&');
   }
 }
 

@@ -51,6 +51,11 @@
 
 * **Default Headers**: `setDefaultHeaders()` merges the given headers into the existing default headers instead of replacing them
 
+* **Node.js and dependencies**: The library requires Node.js 20 or newer (`engines.node` is `>=20`, was `>=18`), because Node.js 18 is end of life. Applications on Node.js 18 must upgrade Node.js before upgrading the library.
+  * `typescript` moved to `devDependencies`. It is only needed to build the type declarations, so it is no longer installed with the library.
+  * `uuid` and `qs` are no longer dependencies. Request ids are generated with `crypto.randomUUID()`, and query parameters are serialized by the library itself with the same encoding as before.
+  * `pino` upgraded to 10.x. The console logger no longer passes the `useLevelLabels` option, which had no effect; its output is unchanged.
+
 **New features:**
 * Added `BooleanResultParser`, exported from `parser`, which resolves `text/boolean` results to `true` or `false`. It is registered by default in the repository clients.
 * GraphDB 12 support with RDF 1.2. GraphDB 12 returns RDF 1.2 by default (`graphdb.default.rdf.writer.version`, GDB-14480), which includes support for triple terms (`<<( s p o )>>` syntax in Turtle, TriG, and N-Triples formats). The library now correctly parses these responses.
