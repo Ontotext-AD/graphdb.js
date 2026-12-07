@@ -15,6 +15,7 @@ const UpdateQueryPayload = require('query/update-query-payload');
 const QueryContentType = require('http/query-content-type');
 const HttpRequestBuilder = require('http/http-request-builder');
 const Stream = require('stream');
+const TurtleParser = require('parser/turtle-parser');
 
 const {namedNode, literal, quad} = require('n3').DataFactory;
 
@@ -405,6 +406,26 @@ describe('RDFRepositoryClient - transactions', () => {
         const err = new Error('Cannot query');
         transactionHttpRequest.mockRejectedValue(err);
         return expect(transaction.query(payload)).rejects.toEqual(err);
+      });
+
+      test('should resolve parsed quads for CONSTRUCT results with a ' +
+        'non-streaming parser registered', () => {
+        const constructPayload = new GetQueryPayload()
+          .setQuery('CONSTRUCT {?s ?p ?o} WHERE {?s ?p ?o}')
+          .setQueryType(QueryType.CONSTRUCT)
+          .setResponseType(RDFMimeType.TURTLE)
+          .setContentType(QueryContentType.SPARQL_QUERY)
+          .setTimeout(5);
+        transaction.registerParser(new TurtleParser());
+        transactionHttpRequest.mockResolvedValue({
+          data: Stream.Readable.from(['<http://ex/s> <http://ex/p> <http://ex/o> .'])
+        });
+        return transaction.query(constructPayload).then((quads) => {
+          expect(quads).toHaveLength(1);
+          expect(quads[0].subject.value).toEqual('http://ex/s');
+          expect(quads[0].predicate.value).toEqual('http://ex/p');
+          expect(quads[0].object.value).toEqual('http://ex/o');
+        });
       });
     });
 

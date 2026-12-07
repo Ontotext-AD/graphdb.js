@@ -6,11 +6,18 @@ const QueryLanguage = require('query/query-language');
 const QueryType = require('query/query-type');
 const RDFMimeType = require('http/rdf-mime-type');
 const {ObjectReadableMock} = require('stream-mock');
+const {Readable} = require('stream');
 const SparqlJsonResultParser = require('parser/sparql-json-result-parser');
 const SparqlXmlResultParser = require('parser/sparql-xml-result-parser');
 const DataFactory = require('n3').DataFactory;
 const namedNode = DataFactory.namedNode;
 const HttpRequestBuilder = require('http/http-request-builder');
+const GetStatementsPayload = require('repository/get-statements-payload');
+const TurtleParser = require('parser/turtle-parser');
+const TriGParser = require('parser/trig-parser');
+const N3Parser = require('parser/n3-parser');
+const NTriplesParser = require('parser/n-triples-parser');
+const NQuadsParser = require('parser/n-quads-parser');
 
 const httpClientStub = require('../http/http-client.stub');
 
@@ -232,6 +239,116 @@ describe('RDFRepositoryClient - query', () => {
       expect(httpRequest).toHaveBeenCalledTimes(1);
       expect(httpRequest).toHaveBeenCalledWith(expectedRequestConfig);
     });
+  });
+
+  describe('should parse CONSTRUCT and DESCRIBE results with non-streaming parsers', () => {
+    const TRIPLE = '<http://ex/s> <http://ex/p> <http://ex/o> .';
+    const parsers = [
+      ['TurtleParser', () => new TurtleParser(), RDFMimeType.TURTLE],
+      ['TriGParser', () => new TriGParser(), RDFMimeType.TRIG],
+      ['N3Parser', () => new N3Parser(), RDFMimeType.N3],
+      ['NTriplesParser', () => new NTriplesParser(), RDFMimeType.N_TRIPLES],
+      ['NQuadsParser', () => new NQuadsParser(), RDFMimeType.N_QUADS]
+    ];
+
+    test.each(parsers)('should resolve parsed quads with %s registered',
+      (name, createParser, responseType) => {
+        repository.registerParser(createParser());
+        httpRequest.mockResolvedValueOnce({
+          data: new ObjectReadableMock([TRIPLE])
+        });
+
+        return repository.query(constructPayload(responseType))
+          .then((quads) => {
+            expect(quads).toHaveLength(1);
+            expect(quads[0].subject.value).toEqual('http://ex/s');
+            expect(quads[0].predicate.value).toEqual('http://ex/p');
+            expect(quads[0].object.value).toEqual('http://ex/o');
+          });
+      });
+
+    test('should read stream chunks as bytes so multi-byte characters ' +
+      'split across chunks are decoded', () => {
+      const turtle = '<http://ex/s> <http://ex/p> "ü" .';
+      const bytes = Buffer.from(turtle, 'utf8');
+      const split = bytes.indexOf(0xc3) + 1; // between the two bytes of "ü"
+      repository.registerParser(new TurtleParser());
+      httpRequest.mockResolvedValueOnce({
+        data: new ObjectReadableMock([bytes.subarray(0, split),
+          bytes.subarray(split)])
+      });
+
+      return repository.query(constructPayload(RDFMimeType.TURTLE))
+        .then((quads) => {
+          expect(quads[0].object.value).toEqual('ü');
+        });
+    });
+
+    test('should reject instead of hanging when the response stream ' +
+      'closes before it ends', () => {
+      const stream = new Readable({read() {}});
+      httpRequest.mockResolvedValueOnce({data: stream});
+      repository.registerParser(new TurtleParser());
+
+      const result = repository.query(constructPayload(RDFMimeType.TURTLE));
+      // Destroy after the client has attached its listeners
+      setTimeout(() => {
+        stream.push('<http://ex/s> <http://ex/p> <http://ex/o> .');
+        stream.destroy();
+      }, 0);
+
+      return expect(result).rejects.toThrow('closed before it ended');
+    });
+
+    test('should read Uint8Array chunks as bytes, not as their ' +
+      'comma-separated numbers', () => {
+      const turtle = '<http://ex/s> <http://ex/p> "ü" .';
+      const bytes = new Uint8Array(Buffer.from(turtle, 'utf8'));
+      repository.registerParser(new TurtleParser());
+      httpRequest.mockResolvedValueOnce({
+        data: new ObjectReadableMock([bytes])
+      });
+
+      return repository.query(constructPayload(RDFMimeType.TURTLE))
+        .then((quads) => {
+          expect(quads[0].object.value).toEqual('ü');
+        });
+    });
+
+    test('should keep RDF 1.2 triple terms as Quad objects', () => {
+      repository.registerParser(new TurtleParser());
+      httpRequest.mockResolvedValueOnce({
+        data: new ObjectReadableMock([
+          '<http://ex/s> <http://ex/p> <<( <http://ex/a> <http://ex/b> ' +
+          '<http://ex/c> )>> .'
+        ])
+      });
+
+      return repository.query(constructPayload(RDFMimeType.TURTLE))
+        .then((quads) => {
+          expect(quads[0].object.termType).toEqual('Quad');
+          expect(quads[0].object.subject.value).toEqual('http://ex/a');
+        });
+    });
+
+    test('should still parse get() results with the same parsers', () => {
+      repository.registerParser(new TurtleParser());
+      httpRequest.mockResolvedValueOnce({data: TRIPLE});
+
+      return repository.get(new GetStatementsPayload()
+        .setResponseType(RDFMimeType.TURTLE))
+        .then((quads) => {
+          expect(quads).toHaveLength(1);
+          expect(quads[0].object.value).toEqual('http://ex/o');
+        });
+    });
+
+    function constructPayload(responseType) {
+      return new GetQueryPayload()
+        .setQuery('CONSTRUCT {?s ?p ?o} WHERE {?s ?p ?o}')
+        .setQueryType(QueryType.CONSTRUCT)
+        .setResponseType(responseType);
+    }
   });
 
   describe('on payload misconfiguration', () => {

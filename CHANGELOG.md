@@ -51,7 +51,6 @@
 
 * **Default Headers**: `setDefaultHeaders()` merges the given headers into the existing default headers instead of replacing them
 * Fixed `QueryLanguage` to contain only `SPARQL`, the only query language GraphDB accepts. `QueryLanguage.SERQL` is removed, so `GetQueryPayload.setQueryLn` now throws for `serql`; GraphDB rejects SeRQL with `400 Unknown query language: serql`. Code that passed `QueryLanguage.SERQL` or `'serql'` must be removed.
-
 * **Node.js and dependencies**: The library requires Node.js 20 or newer (`engines.node` is `>=20`, was `>=18`), because Node.js 18 is end of life. Applications on Node.js 18 must upgrade Node.js before upgrading the library.
   * `typescript` moved to `devDependencies`. It is only needed to build the type declarations, so it is no longer installed with the library.
   * `uuid` and `qs` are no longer dependencies. Request ids are generated with `crypto.randomUUID()`, and query parameters are serialized by the library itself with the same encoding as before.
@@ -60,6 +59,7 @@
 * `AddStatementPayload.setObjectLiteral` clears the language and direction set earlier on the same payload when it is called without a language, so a reused payload no longer keeps a stale language or direction. A language set with `setLanguage` before `setObjectLiteral` is cleared too; set the language as an argument of `setObjectLiteral` instead.
 * `AddStatementPayload.setObjectLiteral(value, undefined, language)` keeps the language. It used to drop it and send a plain `xsd:string` literal, so statements added this way are now language-tagged (`"Title"@en`) instead of untagged. Data written earlier this way is not changed; check the callers that pass a language without a data type.
 * `AddStatementPayload.setDirection` requires a language that is already set, so call `setLanguage` before `setDirection`. Calling it first throws `A direction requires a language` at once, where it used to fail later in `add()`. Clearing the direction with `undefined` or an empty string still works without a language.
+* **Custom non-streaming parsers**: `RDFRepositoryClient.query()` and `TransactionalRepositoryClient.query()` now pass a non-streaming `ContentParser` (`isStreaming()` returns `false`) the whole response body as text, read before parsing. Before, such a parser received the response stream. `get()` already passed text. Parsers that read a stream must return `true` from `isStreaming()`.
 
 **New features:**
 * Added `BooleanResultParser`, exported from `parser`, which resolves `text/boolean` results to `true` or `false`. It is registered by default in the repository clients.

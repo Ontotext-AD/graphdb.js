@@ -954,6 +954,29 @@ The `getSupportedType` method must return one of the supported RDF and SPARQL
 MIME types this way defining that the parser is responsible for converting from
 that type. 
 
+The `isStreaming` method tells the client what form of response body `parse`
+receives. It defaults to `false`, so `parse` is called with the whole response
+body as text, read before parsing. A parser that reads the response as a stream
+must override `isStreaming` to return `true`, in which case `parse` receives the
+response stream instead.
+
+```javascript
+class StreamingRdfAsJsonParser extends ContentParser {
+  getSupportedType() {
+    return 'application/rdf+json';
+  }
+
+  isStreaming() {
+    return true;
+  }
+
+  parse(stream) {
+    // read and parse the response stream
+    return parsedContent;
+  }
+}
+```
+
 #### Registering parser in the repository
 
 Parsers for response types other than `text/boolean` should be registered in the repository before executing a request that uses them. `BooleanResultParser` is registered by default.

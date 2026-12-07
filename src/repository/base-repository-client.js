@@ -19,9 +19,19 @@ const BooleanResultParser = require('../parser/boolean-result-parser');
 function readStreamToText(stream) {
   return new Promise((resolve, reject) => {
     const chunks = [];
+    let ended = false;
     stream.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
     stream.on('error', reject);
-    stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    stream.on('end', () => {
+      ended = true;
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    // A stream destroyed without an error emits only 'close'
+    stream.on('close', () => {
+      if (!ended) {
+        reject(new Error('Response stream closed before it ended'));
+      }
+    });
   });
 }
 
