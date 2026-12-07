@@ -4,8 +4,7 @@ const level = process.env.LOG_LEVEL || 'info';
 
 const pino = require('pino')({
   level,
-  base: null,
-  useLevelLabels: true
+  base: null
 });
 
 /**

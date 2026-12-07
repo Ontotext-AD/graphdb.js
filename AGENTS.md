@@ -6,7 +6,7 @@ JSDoc types, from which the published TypeScript declarations are generated.
 ## Essentials
 
 - **Package manager:** npm.
-- **Node:** `>=18` (source of truth: `engines` in `package.json`); CI runs on Node.js 22.
+- **Node:** `>=20` (source of truth: `engines` in `package.json`); CI runs on Node.js 22.
 - **Published output:** `lib/` (built and git-ignored). `docs/` is the generated API docs site; never edit it by hand.
 - **Branches:** every change goes through a pull request to `master`; never commit to `master`.
 
