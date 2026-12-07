@@ -100,37 +100,95 @@ class BaseRepositoryClient {
   }
 
   /**
-   * Parses provided content with registered parser if there is one. Otherwise
-   * returns the content untouched. If <code>contentType</code> is provided it
-   * should be an instance of {@link RDFMimeType} enum and is used as a key
-   * for selecting appropriate parser from the parsers registry.
-   * Parsing can be synchronous or asynchronous.
+   * Parses provided content with the parser registered for the response type,
+   * or returns it untouched if there is none. The response type is an
+   * {@link RDFMimeType} value used as the registry key.
+   * Parsing is synchronous, except when a stream is read to text first for a
+   * non-streaming parser (see readStreamAsText).
    *
    * @protected
-   * @param {string} content
+   * @param {string|NodeJS.ReadableStream} content
    * @param {string} responseType
    * @param {Object} [parserConfig] optional parser configuration
    * @return {(string|Term|Term[]|Promise)}
    */
   parse(content, responseType, parserConfig = {}) {
-    if (!this.parserRegistry.get(responseType)) {
+    const parser = this.parserRegistry.get(responseType);
+    if (!parser) {
       return content;
     }
-    const parser = this.parserRegistry.get(responseType);
 
-    // If streaming parser but content is not a stream, return as-is
     if (parser.isStreaming()) {
+      // If streaming parser but content is not a stream, return as-is
       if (!content || typeof content.on !== 'function') {
         return content;
       }
+      return this.parseWith(parser, content, responseType, parserConfig);
     }
 
+    // Non-streaming parsers work on the whole document, so read the stream
+    if (content && typeof content.on === 'function') {
+      return BaseRepositoryClient.readStreamAsText(content)
+        .then((text) => this.parseWith(parser, text, responseType,
+          parserConfig));
+    }
+    return this.parseWith(parser, content, responseType, parserConfig);
+  }
+
+  /**
+   * Invokes the parser on the content and logs the elapsed time.
+   *
+   * @private
+   * @param {ContentParser} parser the parser to invoke
+   * @param {string|NodeJS.ReadableStream} content the content to parse
+   * @param {string} responseType the response type the parser was found for
+   * @param {Object} parserConfig optional parser configuration
+   * @return {(Term|Term[]|NodeJS.ReadableStream|Promise)} the parsed content
+   */
+  parseWith(parser, content, responseType, parserConfig) {
     const startTime = Date.now();
     const parsed = parser.parse(content, parserConfig);
     const elapsedTime = Date.now() - startTime;
 
     this.logger.debug({elapsedTime, responseType}, 'Parsed content');
     return parsed;
+  }
+
+  /**
+   * Reads a readable stream to a UTF-8 string. Chunks are joined as bytes, so
+   * multi-byte characters split across chunks are decoded correctly. Rejects
+   * if the stream errors or closes before it ends.
+   *
+   * @private
+   * @param {NodeJS.ReadableStream} stream the stream to read
+   * @return {Promise<string>} promise resolving to the stream content
+   */
+  static readStreamAsText(stream) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      stream.on('data', (chunk) => {
+        if (Buffer.isBuffer(chunk)) {
+          chunks.push(chunk);
+        } else if (chunk instanceof Uint8Array) {
+          chunks.push(Buffer.from(chunk.buffer, chunk.byteOffset,
+            chunk.byteLength));
+        } else {
+          chunks.push(Buffer.from(String(chunk)));
+        }
+      });
+      let ended = false;
+      stream.on('end', () => {
+        ended = true;
+        resolve(Buffer.concat(chunks).toString('utf8'));
+      });
+      stream.on('error', reject);
+      // A stream destroyed without an error emits only 'close'
+      stream.on('close', () => {
+        if (!ended) {
+          reject(new Error('Response stream closed before it ended'));
+        }
+      });
+    });
   }
 
   /**

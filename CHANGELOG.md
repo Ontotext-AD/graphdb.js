@@ -51,11 +51,13 @@
 
 * **Default Headers**: `setDefaultHeaders()` merges the given headers into the existing default headers instead of replacing them
 * Fixed `QueryLanguage` to contain only `SPARQL`, the only query language GraphDB accepts. `QueryLanguage.SERQL` is removed, so `GetQueryPayload.setQueryLn` now throws for `serql`; GraphDB rejects SeRQL with `400 Unknown query language: serql`. Code that passed `QueryLanguage.SERQL` or `'serql'` must be removed.
+* Fixed `RDFRepositoryClient.query()` rejecting CONSTRUCT and DESCRIBE results when `TurtleParser`, `TriGParser`, `N3Parser`, `NTriplesParser` or `NQuadsParser` is registered. The response stream is read to text before these parsers run, so `query()` resolves with the parsed quads, as `get()` already did.
 
 * **Node.js and dependencies**: The library requires Node.js 20 or newer (`engines.node` is `>=20`, was `>=18`), because Node.js 18 is end of life. Applications on Node.js 18 must upgrade Node.js before upgrading the library.
   * `typescript` moved to `devDependencies`. It is only needed to build the type declarations, so it is no longer installed with the library.
   * `uuid` and `qs` are no longer dependencies. Request ids are generated with `crypto.randomUUID()`, and query parameters are serialized by the library itself with the same encoding as before.
   * `pino` upgraded to 10.x. The console logger no longer passes the `useLevelLabels` option, which had no effect; its output is unchanged.
+* **Custom non-streaming parsers**: `RDFRepositoryClient.query()` now passes a non-streaming `ContentParser` (`isStreaming()` returns `false`) the whole response body as text, read before parsing. Before, such a parser received the response stream. `get()` already passed text. Parsers that read a stream must return `true` from `isStreaming()`.
 
 **New features:**
 * Added `BooleanResultParser`, exported from `parser`, which resolves `text/boolean` results to `true` or `false`. It is registered by default in the repository clients.
