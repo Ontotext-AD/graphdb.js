@@ -64,8 +64,9 @@ const QUERY_TO_RESPONSE_TYPE_FORMATS_MAPPING = {
 class GetQueryPayload extends QueryPayload {
   /**
    * @param {string} [queryLn] the query language that is used for the query.
+   *                 Must be {@link QueryLanguage.SPARQL}, the only supported one.
    * @return {GetQueryPayload}
-   * @throws {Error} if the query language is not one of {@link QueryLanguage}
+   * @throws {Error} if the query language is not {@link QueryLanguage.SPARQL}
    */
   setQueryLn(queryLn) {
     const supportedLanguages = Object.values(QueryLanguage);

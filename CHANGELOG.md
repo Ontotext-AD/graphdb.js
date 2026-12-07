@@ -50,6 +50,7 @@
   * `ClientConfig.disableAuthentication()` returns the `ClientConfig` so calls can be chained; it returned nothing before
 
 * **Default Headers**: `setDefaultHeaders()` merges the given headers into the existing default headers instead of replacing them
+* Fixed `QueryLanguage` to contain only `SPARQL`, the only query language GraphDB accepts. `QueryLanguage.SERQL` is removed, so `GetQueryPayload.setQueryLn` now throws for `serql`; GraphDB rejects SeRQL with `400 Unknown query language: serql`. Code that passed `QueryLanguage.SERQL` or `'serql'` must be removed.
 
 * **Node.js and dependencies**: The library requires Node.js 20 or newer (`engines.node` is `>=20`, was `>=18`), because Node.js 18 is end of life. Applications on Node.js 18 must upgrade Node.js before upgrading the library.
   * `typescript` moved to `devDependencies`. It is only needed to build the type declarations, so it is no longer installed with the library.
