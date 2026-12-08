@@ -274,6 +274,88 @@ describe('RDFRepositoryClient - query', () => {
 
       return expect(() => repository.query(payload)).toThrow(Error);
     });
+
+    test('should throw error if query is missing and send no request', () => {
+      const payload = new GetQueryPayload()
+        .setQueryType(QueryType.SELECT)
+        .setResponseType(RDFMimeType.SPARQL_RESULTS_JSON);
+      expect(() => repository.query(payload)).toThrow(Error('Parameter query is mandatory!'));
+      expect(httpRequest).not.toHaveBeenCalled();
+    });
+
+    test('should throw error if queryType is missing and send no request', () => {
+      const payload = new GetQueryPayload()
+        .setQuery('select * where {?s ?p ?o}')
+        .setResponseType(RDFMimeType.SPARQL_RESULTS_JSON);
+      expect(() => repository.query(payload)).toThrow(Error('Parameter queryType is mandatory!'));
+      expect(httpRequest).not.toHaveBeenCalled();
+    });
+
+    test('should throw error if responseType is missing and send no request', () => {
+      const payload = new GetQueryPayload()
+        .setQuery('select * where {?s ?p ?o}')
+        .setQueryType(QueryType.SELECT);
+      expect(() => repository.query(payload)).toThrow(Error('Parameter responseType is mandatory!'));
+      expect(httpRequest).not.toHaveBeenCalled();
+    });
+
+    test('should throw error if the RDF-star Turtle type is used for CONSTRUCT and send no request', () => {
+      const payload = new GetQueryPayload()
+        .setQuery('construct {?s ?p ?o} where {?s ?p ?o}')
+        .setQueryType(QueryType.CONSTRUCT)
+        .setResponseType(RDFMimeType.TURTLE_STAR);
+      expect(() => repository.query(payload))
+        .toThrow(/Invalid responseType=application\/x-turtlestar\s+for CONSTRUCT query/);
+      expect(httpRequest).not.toHaveBeenCalled();
+    });
+
+    test('should throw error if the RDF-star TriG type is used for CONSTRUCT and send no request', () => {
+      const payload = new GetQueryPayload()
+        .setQuery('construct {?s ?p ?o} where {?s ?p ?o}')
+        .setQueryType(QueryType.CONSTRUCT)
+        .setResponseType(RDFMimeType.TRIG_STAR);
+      expect(() => repository.query(payload))
+        .toThrow(/Invalid responseType=application\/x-trigstar\s+for CONSTRUCT query/);
+      expect(httpRequest).not.toHaveBeenCalled();
+    });
+
+    test('should send a SELECT query with SPARQL TSV results in the Accept header', () => {
+      const payload = new GetQueryPayload()
+        .setQuery('select * where {?s ?p ?o}')
+        .setQueryType(QueryType.SELECT)
+        .setResponseType(RDFMimeType.SPARQL_RESULTS_TSV);
+      const expectedRequestConfig = HttpRequestBuilder.httpPost('')
+        .setData('query=select%20*%20where%20%7B%3Fs%20%3Fp%20%3Fo%7D')
+        .setHeaders({
+          'Accept': 'text/tab-separated-values',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        })
+        .setResponseType('stream');
+
+      return repository.query(payload).then(() => {
+        expect(httpRequest).toHaveBeenCalledTimes(1);
+        expect(httpRequest).toHaveBeenCalledWith(expectedRequestConfig);
+      });
+    });
+  });
+
+  describe('on invalid payload settings', () => {
+    test.each([
+      ['a non-string query', (payload) => payload.setQuery(1)],
+      ['an unsupported query language', (payload) => payload.setQueryLn('unsupported')],
+      ['a non-boolean distinct', (payload) => payload.setDistinct('yes')],
+      ['a non-numeric limit', (payload) => payload.setLimit('123')],
+      ['a negative offset', (payload) => payload.setOffset(-1)],
+      ['an unsupported query type', (payload) => payload.setQueryType('unsupported')],
+      ['an unsupported response type', (payload) => payload.setResponseType('unsupported')],
+      ['an unsupported content type', (payload) => payload.setContentType('unsupported')],
+      ['the RDF-star JSON results type, which GraphDB 12 no longer supports',
+        (payload) => payload.setResponseType('application/x-sparqlstar-results+json')],
+      ['the RDF-star TSV results type, which GraphDB 12 no longer supports',
+        (payload) => payload.setResponseType('application/x-sparqlstar-results+tsv')]
+    ])('should throw error when the payload has %s', (name, configure) => {
+      expect(() => configure(new GetQueryPayload())).toThrowError();
+    });
   });
 
   function streamSource() {

@@ -51,8 +51,7 @@ class SparqlJsonResultParser extends ContentParser {
     super(config);
 
     this.parser = new DirectionAwareSparqlJsonParser({
-      dataFactory: DataFactory,
-      allowTripleTerms: true
+      dataFactory: DataFactory
     });
   }
 

@@ -43,10 +43,20 @@ class GetStatementsPayload extends StatementPayload {
 
   /**
    * Sets responseType parameter.
+   *
+   * The deprecated RDF-star types <code>RDFMimeType.TURTLE_STAR</code> and
+   * <code>RDFMimeType.TRIG_STAR</code> are rejected, because GraphDB 12 answers
+   * them with HTTP 406.
+   *
    * @param {RDFMimeType} [responseType]
    * @return {GetStatementsPayload}
+   * @throws {Error} if the response type is an RDF-star type
    */
   setResponseType(responseType) {
+    if (responseType === RDFMimeType.TURTLE_STAR || responseType === RDFMimeType.TRIG_STAR) {
+      throw new Error(`Response type ${responseType} is not supported by GraphDB 12. ` +
+        `Use ${RDFMimeType.TURTLE} or ${RDFMimeType.TRIG} instead.`);
+    }
     this.payload.responseType = responseType;
     return this;
   }

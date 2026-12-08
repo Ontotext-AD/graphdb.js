@@ -70,6 +70,24 @@
 * Query responses can be parsed by the non-streaming parsers (Turtle, TriG, N-Triples, N-Quads, N3) when they are registered on the client. `CONSTRUCT` queries previously failed with them, because the client passes query responses as a stream.
 * Added E2E tests for RDF 1.2 triple terms to verify parsing correctness with GraphDB 12.
 * Added E2E tests for writing and reading a language literal with a base direction (`"Title"@ar--rtl`) with GraphDB 12.
+* Removed `RDFMimeType.SPARQL_STAR_RESULTS_JSON` and `RDFMimeType.SPARQL_STAR_RESULTS_TSV`. The constants no longer exist, so they are `undefined`, and GraphDB 12 returns HTTP 406 for the types they held. Use `RDFMimeType.SPARQL_RESULTS_JSON` and `RDFMimeType.SPARQL_RESULTS_TSV`, which carry triple terms in RDF 1.2.
+* Removed `RDFMimeType.TURTLE_STAR` and `RDFMimeType.TRIG_STAR` from the supported response types of DESCRIBE and CONSTRUCT queries, and of `GetStatementsPayload.setResponseType()`, which `get()` and `download()` use. GraphDB 12 returns HTTP 406 for them. Use `RDFMimeType.TURTLE` and `RDFMimeType.TRIG`. Setting them on a `GetStatementsPayload` throws an error.
+* RDF-star data is stored by GraphDB 12 as RDF 1.2 triple terms. `<< s p o >> :p :o` becomes a reifier: a new blank node with `rdf:reifies <<( s p o )>>`. A DELETE of the same RDF-star data in a transaction returns 200 but removes nothing. Triple terms are only valid in the object position.
+* `TermConverter.parseTripleTerm` and `TermConverter.decodeTripleTerm` accept only the RDF 1.2 `<<( s p o )>>` syntax. The RDF-star `<< s p o >>` syntax returns `null`.
+* `TermConverter.fromBase64TripleTerm` decodes only the `urn:rdf4j:tripleTerm:` prefix of GraphDB 12. A `urn:rdf4j:triple:` IRI from GraphDB 11 is returned unchanged, so `JsonLDParser` keeps it as a `NamedNode`. GraphDB 12 triple terms are unaffected.
+* Removed `TermConverter.fromBase64RdfStarTriple` and `TermConverter.toBase64RdfStarTriple`. Use `TermConverter.fromBase64TripleTerm` and `TermConverter.toBase64TripleTerm`, which use the `<<( s p o )>>` syntax and the `urn:rdf4j:tripleTerm:` prefix of GraphDB 12. GraphDB 12 does not read the `urn:rdf4j:triple:` IRI as a triple term, so there is no GraphDB 12 replacement for the encoding of the RDF-star syntax.
+
+**Deprecated:**
+* `RDFMimeType.TURTLE_STAR` and `RDFMimeType.TRIG_STAR` are deprecated. GraphDB 12 accepts them only as the `Content-Type` of uploaded data. Use `RDFMimeType.TURTLE` and `RDFMimeType.TRIG`.
+
+**New features:**
+* Added `BooleanResultParser`, exported from `parser`, which resolves `text/boolean` results to `true` or `false`. It is registered by default in the repository clients.
+* Added `<<( s p o )>>` triple term support for GraphDB 12 with RDF 1.2. GraphDB 12 returns RDF 1.2 by default (`graphdb.default.rdf.writer.version`, GDB-14480), which includes triple terms in Turtle, TriG, and N-Triples formats. The library now correctly parses these responses.
+* Added triple term conversion to `JsonLDParser`: Base64-encoded `urn:rdf4j:tripleTerm:*` IRIs from GraphDB 12 are converted to RDF/JS Quad objects with the triple as the object. Blank nodes keep their labels within one JSON-LD document, including inside triple terms: the same label, such as `_:b1`, maps to the same blank node both in the triple term and in the statements outside it. Blank nodes of different documents are never shared.
+* `TermConverter.toBase64TripleTerm` pads the Base64url payload with `=`, as GraphDB 12 does, so the encoded IRI equals the one returned by the server. Padded and unpadded IRIs both decode.
+* Added `TermConverter.parseTripleTerm`, which parses a triple term in the `<<( s p o )>>` syntax to a Quad and returns `null` for any other syntax, and `TermConverter.decodeTripleTerm`, which decodes a Base64url triple term IRI to a Quad. The JSON-LD parser uses them.
+* Added `RDFMimeType.SPARQL_RESULTS_TSV` (`text/tab-separated-values`) as a supported response type for SELECT queries. It carries triple terms in RDF 1.2.
+* Added the `rdf12-triple-terms.spec.js` E2E tests to verify triple term parsing correctness with GraphDB 12.
 * Earlier versions (GraphDB 11 and earlier) remain fully supported with RDF 1.1.
 
 ## 4.1.0 (2026-10-30)

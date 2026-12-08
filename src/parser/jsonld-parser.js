@@ -7,6 +7,8 @@ const N3 = require('n3');
 const {DataFactory} = N3;
 const {quad} = DataFactory;
 
+let blankNodeScopes = 0;
+
 /**
  * Transform stream that converts encoded triple terms to Quad objects.
  * @class
@@ -14,10 +16,13 @@ const {quad} = DataFactory;
  */
 class TripleTermTransform extends Transform {
   /**
+   * @param {string} blankNodePrefix prefix for the blank node labels of the
+   * triple terms, see {@link TermConverter#parseTripleTerm}
    * @constructor
    */
-  constructor() {
+  constructor(blankNodePrefix) {
     super({objectMode: true});
+    this.blankNodePrefix = blankNodePrefix;
   }
 
   /**
@@ -46,50 +51,31 @@ class TripleTermTransform extends Transform {
       return inputQuad;
     }
 
-    const obj = inputQuad.object;
-    if (obj.termType === 'NamedNode') {
-      const decodedTriple = TermConverter.fromBase64RdfStarTriple(obj.value);
-      const tripleQuad = this._parseTripleTerm(decodedTriple);
+    let object = inputQuad.object;
+    if (object.termType === 'NamedNode') {
+      const tripleQuad = TermConverter.decodeTripleTerm(object.value, this.blankNodePrefix);
       if (tripleQuad) {
-        return quad(inputQuad.subject, inputQuad.predicate, tripleQuad,
-          inputQuad.graph);
+        object = tripleQuad;
       }
     }
 
-    return inputQuad;
+    // Blank nodes outside triple terms get the same prefix as the ones inside
+    // them, so that one label always denotes one blank node in the document.
+    return quad(this._scopeBlankNode(inputQuad.subject), inputQuad.predicate,
+      this._scopeBlankNode(object), this._scopeBlankNode(inputQuad.graph));
   }
 
   /**
-   * Parse triple term string to a Quad object.
-   * @param {string} tripleStr
-   * @return {Quad|null}
+   * @param {Term} term
+   * @return {Term} the term with its blank node label prefixed, other terms
+   * unchanged
    * @private
    */
-  _parseTripleTerm(tripleStr) {
-    if (!tripleStr) {
-      return null;
+  _scopeBlankNode(term) {
+    if (term && term.termType === 'BlankNode') {
+      return DataFactory.blankNode(this.blankNodePrefix + term.value);
     }
-
-    let content = tripleStr;
-    if (content.startsWith('<<(') && content.endsWith(')>>')) {
-      content = content.slice(3, -3);
-    } else if (content.startsWith('<<') && content.endsWith('>>')) {
-      content = content.slice(2, -2);
-    } else {
-      return null;
-    }
-
-    try {
-      const parser = new (require('n3').Parser)();
-      const quads = parser.parse(`${content} .`);
-      if (quads.length > 0) {
-        return quads[0];
-      }
-    } catch (e) {
-      // Parsing failed, return null
-    }
-
-    return null;
+    return term;
   }
 }
 
@@ -107,7 +93,7 @@ class JsonLDParser extends ContentParser {
   constructor(config) {
     super(config);
 
-    this.parser = new JsonLdParser({...this.config, allowTripleTerms: true});
+    this.parser = new JsonLdParser(this.config);
   }
 
   /**
@@ -115,10 +101,9 @@ class JsonLDParser extends ContentParser {
    */
   parse(content, config) {
     const stream = this.parser.import(content);
-    if (!stream) {
-      return stream;
-    }
-    const transform = new TripleTermTransform();
+    // Each parsed document gets its own blank node scope, so that the same
+    // label in its triple terms maps to the same blank node.
+    const transform = new TripleTermTransform(`triple${++blankNodeScopes}_`);
     stream.on('error', (error) => transform.destroy(error));
     return stream.pipe(transform);
   }

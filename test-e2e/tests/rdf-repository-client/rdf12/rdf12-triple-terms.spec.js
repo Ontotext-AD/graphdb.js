@@ -1,3 +1,4 @@
+const path = require('path');
 const {RDFRepositoryClient, GetStatementsPayload} = require('graphdb').repository;
 const {
   TurtleParser,
@@ -12,29 +13,29 @@ const {
 } = require('graphdb').parser;
 const {GetQueryPayload, UpdateQueryPayload, QueryType, QueryLanguage} = require('graphdb').query;
 const {RDFMimeType} = require('graphdb').http;
+const {TermConverter} = require('graphdb').model;
+const {Readable} = require('stream');
+const N3 = require('n3');
+const {RdfXmlParser} = require('rdfxml-streaming-parser');
+const {SparqlJsonParser} = require('sparqljson-parse');
+const {SparqlXmlParser} = require('sparqlxml-parse');
 const Utils = require('utils.js');
 const Config = require('config.js');
 
 /**
  * Reads RDF 1.2 triple terms back from GraphDB 12 and checks that every parser used by the client turns them into
- * RDF/JS Quad terms (termType 'Quad').
+ * RDF/JS Quad terms (termType 'Quad'). The exact responses of GraphDB are checked against the expected files in
+ * data/rdf12.
  *
  * Triple terms are only inserted in object position (via rdf:reifies). RDF 1.2 does not allow a triple term as a
- * subject, and n3 2.x rejects such documents.
+ * subject, and GraphDB 12 rejects such a request.
  */
 const EX = 'http://example.com/';
 const RDF_REIFIES = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies';
-
-const INSERT_QUERY = `
-  PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-  PREFIX ex: <http://example.com/>
-  INSERT {
-    ex:statement1 rdf:reifies <<( ex:alice ex:knows ex:bob )>> .
-    ex:statement1 ex:confidence 0.95 .
-    ex:statement2 rdf:reifies <<( ex:carol ex:name "Carol" )>> .
-    ex:statement2 ex:source "test-source" .
-  } WHERE {}
-`;
+const FIXTURE = path.resolve(__dirname, './../../data/rdf12/rdf12-triple-terms.ttl');
+const TRIG_FIXTURE = path.resolve(__dirname, './../../data/rdf12/rdf12-triple-terms.trig');
+const STATEMENT1 = `<${EX}statement1>`;
+const TRIPLE_TERM = '<<( <http://example.com/alice> <http://example.com/knows> <http://example.com/bob> )>>';
 
 const SELECT_QUERY = `
   PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -45,6 +46,18 @@ const SELECT_QUERY = `
 
 const CONSTRUCT_QUERY = `
   CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }
+`;
+
+const REIFIER_CONSTRUCT_QUERY = `
+  PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+  CONSTRUCT { ?s ?p ?o } WHERE { ?s rdf:reifies ?triple . ?s ?p ?o }
+`;
+
+const NAMED_GRAPH_QUERY = `
+  PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+  SELECT ?graph ?statement ?triple WHERE {
+    GRAPH ?graph { ?statement rdf:reifies ?triple }
+  }
 `;
 
 // --- helpers -----------------------------------------------------------------------------------------------------
@@ -71,6 +84,37 @@ function getStatements(mimeType) {
   return rdfClient.get(payload).then(toItems);
 }
 
+/**
+ * Normalizes a response body to text. The raw client has no parsers, so it returns the body as a string.
+ */
+function toText(response) {
+  if (typeof response === 'string') {
+    return response;
+  }
+  if (Buffer.isBuffer(response)) {
+    return response.toString('utf8');
+  }
+  return JSON.stringify(response);
+}
+
+// Exact-response tests read the body as GraphDB sent it, so this client has no parsers registered.
+function getStatementsAbout(subject, mimeType) {
+  const payload = new GetStatementsPayload().setSubject(subject).setResponseType(mimeType);
+  return rawRdfClient.get(payload).then(toText);
+}
+
+// GraphDB returns the namespaces in an order that depends on how they were added, so the prefixes are compared
+// regardless of their order.
+function sortPrefixes(rdf) {
+  const lines = rdf.trim().split('\n');
+  const prefixes = lines.filter((line) => line.startsWith('@prefix')).sort();
+  const rest = lines.filter((line) => !line.startsWith('@prefix'));
+  return [...prefixes, ...rest].join('\n');
+}
+
+/**
+ * rdfClient.query() resolves with a stream, which has to be read before the body can be used.
+ */
 function runQuery(query, queryType, mimeType) {
   const payload = new GetQueryPayload()
     .setQuery(query)
@@ -78,6 +122,20 @@ function runQuery(query, queryType, mimeType) {
     .setResponseType(mimeType)
     .setQueryLn(QueryLanguage.SPARQL);
   return rdfClient.query(payload).then(toItems);
+}
+
+/**
+ * Like runQuery, but resolves with the response body as text, for the exact-response tests.
+ */
+function runRawQuery(query, queryType, mimeType) {
+  const payload = new GetQueryPayload()
+    .setQuery(query)
+    .setQueryType(queryType)
+    .setResponseType(mimeType)
+    .setQueryLn(QueryLanguage.SPARQL);
+  return rawRdfClient.query(payload).then((response) => {
+    return response && typeof response.on === 'function' ? Utils.readStream(response) : response;
+  }).then(toText);
 }
 
 // Result rows are plain objects keyed by variable name; also support Bindings-like objects.
@@ -128,6 +186,7 @@ function expectSelectRows(rows) {
 // --- tests -------------------------------------------------------------------------------------------------------
 
 const rdfClient = new RDFRepositoryClient(Config.restApiConfig);
+const rawRdfClient = new RDFRepositoryClient(Config.restApiConfig);
 
 // [name, response mime type]
 // GraphDB's N3 serialization is Turtle-compatible, and is read with the N3 parser.
@@ -161,7 +220,7 @@ describe('RDF 1.2 triple terms', () => {
     rdfClient.registerParser(new SparqlXmlResultParser());
 
     await Utils.createRepo(Config.testRepoPath);
-    await rdfClient.update(new UpdateQueryPayload().setQuery(INSERT_QUERY));
+    await rdfClient.addFile(FIXTURE, RDFMimeType.TURTLE, null, null);
   });
 
   afterAll(() => {
@@ -188,6 +247,119 @@ describe('RDF 1.2 triple terms', () => {
     test.each(SPARQL_RESULT_FORMATS)('Should read triple terms as Quad terms in %s', async (name, mimeType) => {
       const rows = await runQuery(SELECT_QUERY, QueryType.SELECT, mimeType);
       expectSelectRows(rows);
+    });
+  });
+
+  describe('exact responses', () => {
+    test('Should return the reified triple term in Turtle', async () => {
+      const text = await getStatementsAbout(STATEMENT1, RDFMimeType.TURTLE);
+      expect(sortPrefixes(text)).toEqual(sortPrefixes(Utils.loadFile('./data/rdf12/expected_response_turtle.txt')));
+    });
+
+    test('Should return the reified triple term in TriG', async () => {
+      const text = await getStatementsAbout(STATEMENT1, RDFMimeType.TRIG);
+      expect(sortPrefixes(text)).toEqual(sortPrefixes(Utils.loadFile('./data/rdf12/expected_response_trig.txt')));
+    });
+
+    test('Should return the reifier and its triple term in CONSTRUCT Turtle output', async () => {
+      const text = await runRawQuery(REIFIER_CONSTRUCT_QUERY, QueryType.CONSTRUCT, RDFMimeType.TURTLE);
+      expect(text).toMatch(/rdf:reifies <<\( \S*alice>? \S*knows>? \S*bob>? \)>>/);
+      expect(text).toMatch(/rdf:reifies <<\( \S*carol>? \S*name>? "Carol" \)>>/);
+    });
+
+    test('Should return the triple terms in SPARQL JSON', async () => {
+      const text = await runRawQuery(SELECT_QUERY, QueryType.SELECT, RDFMimeType.SPARQL_RESULTS_JSON);
+      expect(text.trim()).toEqual(Utils.loadFile('./data/rdf12/expected_response_sparql_json.txt').trim());
+    });
+
+    test('Should return the triple terms in SPARQL TSV', async () => {
+      const text = await runRawQuery(SELECT_QUERY, QueryType.SELECT, RDFMimeType.SPARQL_RESULTS_TSV);
+      expect(text.trim()).toEqual(Utils.loadFile('./data/rdf12/expected_response_sparql_tsv.txt').trim());
+    });
+  });
+
+  describe('JSON-LD', () => {
+    test('Should return a triple term as a urn:rdf4j:tripleTerm IRI that TermConverter decodes', async () => {
+      const text = await getStatementsAbout(STATEMENT1, RDFMimeType.JSON_LD);
+      const [encodedTripleTerm] = text.match(/urn:rdf4j:tripleTerm:[\w=-]+/);
+      expect(TermConverter.fromBase64TripleTerm(encodedTripleTerm)).toEqual(TRIPLE_TERM);
+    });
+  });
+
+  describe('triple terms outside the object position', () => {
+    test('Should reject a triple term as the subject with HTTP 400', async () => {
+      await expect(getStatementsAbout(TRIPLE_TERM, RDFMimeType.TURTLE))
+        .rejects.toMatchObject({response: {status: 400}});
+    });
+  });
+
+  describe('named graph upload', () => {
+    const GRAPH = `${EX}graph1`;
+
+    beforeAll(async () => {
+      await rdfClient.addFile(TRIG_FIXTURE, RDFMimeType.TRIG, null, null);
+    });
+
+    afterAll(async () => {
+      await rdfClient.update(new UpdateQueryPayload().setQuery(`CLEAR GRAPH <${GRAPH}>`));
+    });
+
+    test('Should read a triple term uploaded in a TriG named graph', async () => {
+      const rows = await runQuery(NAMED_GRAPH_QUERY, QueryType.SELECT, RDFMimeType.SPARQL_RESULTS_JSON);
+      expect(rows).toHaveLength(1);
+      expect(getVar(rows[0], 'graph').value).toBe(GRAPH);
+      expect(getVar(rows[0], 'statement').value).toBe(`${EX}statement3`);
+      expectTripleTerm(getVar(rows[0], 'triple'), `${EX}dave`, `${EX}knows`, `${EX}erin`);
+    });
+  });
+
+  describe('RDF-star Content-Type', () => {
+    // New IRIs, so that the suite's beforeAll data cannot make the assertions pass by themselves.
+    const RDF_STAR_DATA = `<< <${EX}heidi> <${EX}knows> <${EX}ivan> >> <${EX}confidence> "0.7" .`;
+    const HEIDI_QUERY = `
+      PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+      SELECT ?statement ?confidence WHERE {
+        ?statement rdf:reifies <<( <${EX}heidi> <${EX}knows> <${EX}ivan> )>> ;
+          <${EX}confidence> ?confidence .
+      }
+    `;
+
+    test('Should store RDF-star data sent with the deprecated RDF-star Content-Type as a reifier', async () => {
+      const queryHeidi = () => runQuery(HEIDI_QUERY, QueryType.SELECT, RDFMimeType.SPARQL_RESULTS_JSON);
+
+      expect(await queryHeidi()).toHaveLength(0);
+
+      await rdfClient.upload(Readable.from([RDF_STAR_DATA]), RDFMimeType.TURTLE_STAR, null, null);
+
+      const rows = await queryHeidi();
+      expect(rows).toHaveLength(1);
+      expect(getVar(rows[0], 'confidence').value).toBe('0.7');
+    });
+  });
+
+  describe('DELETE with RDF-star data', () => {
+    const RDF_STAR_DATA = `<< <${EX}frank> <${EX}knows> <${EX}grace> >> <${EX}confidence> "0.8" .`;
+    const REIFIER_QUERY = `
+      PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+      SELECT ?statement WHERE {
+        ?statement rdf:reifies <<( <${EX}frank> <${EX}knows> <${EX}grace> )>>
+      }
+    `;
+
+    function countReifiers() {
+      return runQuery(REIFIER_QUERY, QueryType.SELECT, RDFMimeType.SPARQL_RESULTS_JSON)
+        .then((rows) => rows.length);
+    }
+
+    test('Should return 200 but remove nothing when the same RDF-star data is deleted in a transaction', async () => {
+      await rdfClient.upload(Readable.from([RDF_STAR_DATA]), RDFMimeType.TURTLE_STAR, null, null);
+      expect(await countReifiers()).toEqual(1);
+
+      const transaction = await rdfClient.beginTransaction();
+      await transaction.deleteData(RDF_STAR_DATA);
+      await transaction.commit();
+
+      expect(await countReifiers()).toEqual(1);
     });
   });
 });

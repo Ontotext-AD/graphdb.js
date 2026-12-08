@@ -13,6 +13,12 @@ const RDFMimeType = {
   RDF_XML: 'application/rdf+xml',
   N_TRIPLES: 'text/plain',
   TURTLE: 'text/turtle',
+  /**
+   * The Turtle-star MIME type.
+   *
+   * @deprecated Use {@link RDFMimeType#TURTLE}. GraphDB 12 accepts this type
+   * only as the Content-Type of uploaded data.
+   */
   TURTLE_STAR: 'application/x-turtlestar',
   N3: 'text/rdf+n3',
   N_QUADS: 'text/x-nquads',
@@ -20,14 +26,23 @@ const RDFMimeType = {
   RDF_JSON: 'application/rdf+json',
   TRIX: 'application/trix',
   TRIG: 'application/x-trig',
+  /**
+   * The TriG-star MIME type.
+   *
+   * @deprecated Use {@link RDFMimeType#TRIG}. GraphDB 12 accepts this type
+   * only as the Content-Type of uploaded data.
+   */
   TRIG_STAR: 'application/x-trigstar',
   BINARY_RDF: 'application/x-binary-rdf',
 
   // MIME types for variable binding formats
   SPARQL_RESULTS_XML: 'application/sparql-results+xml',
   SPARQL_RESULTS_JSON: 'application/sparql-results+json',
-  SPARQL_STAR_RESULTS_JSON: 'application/x-sparqlstar-results+json',
-  SPARQL_STAR_RESULTS_TSV: 'application/x-sparqlstar-results+tsv',
+  SPARQL_RESULTS_TSV: 'text/tab-separated-values',
+
+  /**
+   * The binary RDF results table MIME type.
+   */
   BINARY_RDF_RESULTS_TABLE: 'application/x-binary-rdf-results-table',
 
   // MIME typE for boolean result formats

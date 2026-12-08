@@ -2,8 +2,6 @@ const N3 = require('n3');
 const {DataFactory} = N3;
 const {namedNode, literal, quad, blankNode, variable} = DataFactory;
 const StringUtils = require('../util/string-utils');
-const base64url = require('base64url');
-const ENCODED_RDFSTAR_TRIPLE_PREFIX = 'urn:rdf4j:triple:';
 const ENCODED_TRIPLE_TERM_PREFIX = 'urn:rdf4j:tripleTerm:';
 const {expandPrefix: expandNamespacePrefix} = require('./namespaces');
 
@@ -364,36 +362,93 @@ class TermConverter {
   }
 
   /**
-   * Decodes from Base64 encoded RDFStar triple or RDF 1.2 triple term.
+   * Decodes a Base64url triple term with the
+   * <code>urn:rdf4j:tripleTerm:</code> prefix returned by GraphDB 12.
    *
-   * @param {string} encodedTriple to be decoded from base64 url string
+   * @param {string} encodedTriple the encoded triple term IRI
    * @return {string} decoded triple, returns unchanged if the provided
    * triple is not in the expected format
    */
-  static fromBase64RdfStarTriple(encodedTriple) {
-    const prefixes = [
-      ENCODED_RDFSTAR_TRIPLE_PREFIX,
-      ENCODED_TRIPLE_TERM_PREFIX
-    ];
-    const prefix = prefixes.find((p) => encodedTriple.startsWith(p));
-    if (prefix) {
-      return base64url.decode(encodedTriple.slice(prefix.length));
+  static fromBase64TripleTerm(encodedTriple) {
+    if (encodedTriple.startsWith(ENCODED_TRIPLE_TERM_PREFIX)) {
+      const payload = encodedTriple.slice(ENCODED_TRIPLE_TERM_PREFIX.length);
+      return Buffer.from(payload, 'base64url').toString('utf8');
     }
     return encodedTriple;
   }
 
   /**
-   * Encodes RDFStarTriple to Base64 string.
+   * Encodes a triple term to a Base64url string with the
+   * <code>urn:rdf4j:tripleTerm:</code> prefix.
    *
-   * @param {string} triple to be encoded as base64 url string
-   * @return {string} encoded RDFStart triple, returns unchanged if the provided
-   * triple is not in the expected format
+   * @param {string} triple the triple term to encode
+   * @return {string} the encoded triple term, returns unchanged if the provided
+   * value is not in the expected format
    */
-  static toBase64RdfStarTriple(triple) {
-    if (triple.startsWith('<<') && triple.endsWith('>>')) {
-      return ENCODED_RDFSTAR_TRIPLE_PREFIX + base64url.encode(triple);
+  static toBase64TripleTerm(triple) {
+    if (triple.startsWith('<<(') && triple.endsWith(')>>')) {
+      const encoded = Buffer.from(triple, 'utf8').toString('base64url');
+      // GraphDB 12 pads the payload to a multiple of 4 characters with '=',
+      // which Node's base64url encoding leaves out.
+      const padding = '='.repeat((4 - (encoded.length % 4)) % 4);
+      return ENCODED_TRIPLE_TERM_PREFIX + encoded + padding;
     }
     return triple;
+  }
+
+  /**
+   * Parses a triple term in the RDF 1.2 <code><<( s p o )>></code> syntax to a
+   * Quad.
+   *
+   * Only the RDF 1.2 syntax is accepted. The RDF-star <code>&lt;&lt; s p o
+   * &gt;&gt;</code> syntax is not a triple term and returns <code>null</code>.
+   *
+   * Blank node labels in the triple term keep their written names, optionally
+   * prefixed with <code>blankNodePrefix</code>. Parse all triple terms of one
+   * document with the same prefix, so that the same label yields the same
+   * blank node across calls.
+   *
+   * @param {string} tripleTerm the triple term to parse
+   * @param {string} [blankNodePrefix=''] prefix for the blank node labels
+   * @return {Quad|null} the triple term as a Quad, or <code>null</code> if the
+   * value is not a triple term in the RDF 1.2 syntax or cannot be parsed
+   */
+  static parseTripleTerm(tripleTerm, blankNodePrefix = '') {
+    if (!tripleTerm) {
+      return null;
+    }
+
+    if (!tripleTerm.startsWith('<<(') || !tripleTerm.endsWith(')>>')) {
+      return null;
+    }
+    const content = tripleTerm.slice(3, -3);
+
+    try {
+      const quads = new N3.Parser({blankNodePrefix}).parse(`${content} .`);
+      if (quads.length > 0) {
+        return quads[0];
+      }
+    } catch (e) {
+      // Parsing failed, return null
+    }
+    return null;
+  }
+
+  /**
+   * Decodes a Base64url triple term IRI and parses it to a Quad.
+   *
+   * Composes {@link TermConverter#fromBase64TripleTerm} and
+   * {@link TermConverter#parseTripleTerm}.
+   *
+   * @param {string} value the IRI to decode
+   * @param {string} [blankNodePrefix=''] prefix for the blank node labels, see
+   * {@link TermConverter#parseTripleTerm}
+   * @return {Quad|null} the triple term as a Quad, or <code>null</code> if the
+   * value is not an encoded triple term
+   */
+  static decodeTripleTerm(value, blankNodePrefix = '') {
+    return TermConverter.parseTripleTerm(
+      TermConverter.fromBase64TripleTerm(value), blankNodePrefix);
   }
 }
 

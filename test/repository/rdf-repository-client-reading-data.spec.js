@@ -129,6 +129,30 @@ describe('RDFRepositoryClient - reading statements', () => {
       return expect(repository.get(payload)).resolves.toEqual(expected);
     });
 
+    test.each([
+      ['Turtle-star', RDFMimeType.TURTLE_STAR],
+      ['TriG-star', RDFMimeType.TRIG_STAR]
+    ])('should reject the %s response type, which GraphDB 12 answers with HTTP 406, and send no request',
+      (name, responseType) => {
+        expect(() => buildPayload(responseType))
+          .toThrow(new Error(`Response type ${responseType} is not supported by GraphDB 12. ` +
+            'Use text/turtle or application/x-trig instead.'));
+        expect(httpRequest).not.toHaveBeenCalled();
+      });
+
+    test('should fetch a triple term in Turtle format and return it as a Quad object', () => {
+      repository.registerParser(new TurtleParser());
+      httpRequest.mockResolvedValue({
+        data: '<http://ex.org/s> <http://ex.org/p> <<( <http://ex.org/a> <http://ex.org/b> <http://ex.org/c> )>> .'
+      });
+
+      return repository.get(buildPayload(RDFMimeType.TURTLE)).then((quads) => {
+        expect(quads).toHaveLength(1);
+        expect(quads[0].object.termType).toEqual('Quad');
+        expect(quads[0].object.object.value).toEqual('http://ex.org/c');
+      });
+    });
+
     test('should fetch statement in jsonld format and return it ' +
       'converted to quads', () => {
       httpRequest.mockResolvedValue({

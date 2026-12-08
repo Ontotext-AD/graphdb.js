@@ -986,52 +986,70 @@ For SELECT query results in `json` and `xml` formats as well as boolean results 
 * `application/sparql-results+json`: SparqlJsonResultParser ([sparqljson-parse](https://github.com/rubensworks/sparqljson-parse.js))
 * `text/boolean`: BooleanResultParser, registered by default. It resolves ASK results to `true` or `false`.
 
-### rdf*/sparql*
- The library provides basic support of extend RDF with a notion of nested triples, also known as [reification](https://www.w3.org/TR/rdf-mt/#Reif).
- Parsers for RDFStar triples are planned for next versions.
- 
- When used against server with RDFStar support, for SELECT queries the following Mime-Types are used:
- * `application/x-sparqlstar-results+json`
- * `application/x-sparqlstar-results+tsv`
-  
- For DESCRIBE and CONSTRUCT queries, the following Mime-Types can be used:
- * `application/x-turtlestar`
- * `application/x-trigstar`
- 
+### RDF 1.2 triple terms
+ The library supports RDF 1.2 triple terms, which GraphDB 12 uses in place of RDF-star. A triple term is written
+ `<<( subject predicate object )>>` and is only valid in the object position. RDF-star data such as `<< s p o >> :p :o`
+ is stored as a reifier: a new blank node with `rdf:reifies <<( s p o )>>` and `:p :o`.
+
+ For SELECT queries the following Mime-Types can be used:
+ * `application/sparql-results+json`
+ * `text/tab-separated-values`
+
+ For DESCRIBE and CONSTRUCT queries, the RDF formats can be used, for example:
+ * `text/turtle`
+ * `application/x-trig`
+
+ Because the reifier is a blank node, deleting the same RDF-star data in a transaction removes nothing.
+
  ```javascript
 const payload = new GetQueryPayload()
-     .setQuery('describe <<<http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P1889> <http://www.wikidata.org/entity/Q202904>>>')
-     .setQueryType(QueryType.DESCRIBE)
-     .setResponseType(RDFMimeType.TRIG_STAR)
+     .setQuery(`CONSTRUCT { ?s ?p ?o } WHERE {
+       ?s <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P1889> <http://www.wikidata.org/entity/Q202904> )>> .
+       ?s ?p ?o
+     }`)
+     .setQueryType(QueryType.CONSTRUCT)
+     .setResponseType(RDFMimeType.TRIG)
      .setLimit(100);
 
 return repository.query(payload).then((stream) => {
      stream.on('data', (data) => {
-       	// data contains requested statements in trig star format
+       	// data contains the requested statements in TriG
      });
 });
 ```
 
-When RDFStart triple is requested with non supportive Mime-Types, it resolves to an encoded Base64url string.
-It can be decoded using `TermConverter` util class.
+In JSON-LD, GraphDB returns a triple term as an IRI in the form `urn:rdf4j:tripleTerm:<base64url>`. Register
+`JsonLDParser` and the triple term is converted to a `Quad` in the object position, so it can be read directly.
  ```javascript
+repository.registerParser(new JsonLDParser());
+
 const payload = new GetQueryPayload()
-     .setQuery('describe <<<http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P1889> <http://www.wikidata.org/entity/Q202904>>>')
-     .setQueryType(QueryType.DESCRIBE)
-     .setResponseType(RDFMimeType.RDF_XML)
+     .setQuery(`CONSTRUCT { ?s ?p ?o } WHERE {
+       ?s <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P1889> <http://www.wikidata.org/entity/Q202904> )>> .
+       ?s ?p ?o
+     }`)
+     .setQueryType(QueryType.CONSTRUCT)
+     .setResponseType(RDFMimeType.JSON_LD)
      .setLimit(100);
 
-repository.registerParser(new RDFXmlParser());
 return repository.query(payload).then((stream) => {
      stream.on('data', (data) => {
-        console.log(data.subject.value);
-       	// urn:rdf4j:triple:PDw8aHR0cDovL3d3dy53aWtpZGF0YS5vcmcvZW50aXR5L1E0NzI-IDxodHRwOi8vd3d3Lndpa2lkYXRhLm9yZy9wcm9wL2RpcmVjdC9QMTg4OT4gPGh0dHA6Ly93d3cud2lraWRhdGEub3JnL2VudGl0eS9RMjAyOTA0Pj4-
-
-        console.log(TermConverter.fromBase64RdfStarTriple(data.subject.value));
-        // <<<http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P1889> <http://www.wikidata.org/entity/Q202904>>>
+        if (data.object.termType === 'Quad') {
+          console.log(data.object.subject.value);   // http://www.wikidata.org/entity/Q472
+          console.log(data.object.predicate.value); // http://www.wikidata.org/prop/direct/P1889
+          console.log(data.object.object.value);    // http://www.wikidata.org/entity/Q202904
+        }
      });
 });
 ```
+
+Without a registered `JsonLDParser`, the stream yields the raw JSON-LD, and the triple term remains the
+`urn:rdf4j:tripleTerm:<base64url>` IRI. It can then be decoded with `TermConverter.fromBase64TripleTerm`, which returns
+`<<( <http://www.wikidata.org/entity/Q472> <http://www.wikidata.org/prop/direct/P1889> <http://www.wikidata.org/entity/Q202904> )>>`.
+
+Only the RDF 1.2 `<<( subject predicate object )>>` syntax is parsed as a triple term. `TermConverter.parseTripleTerm` and `TermConverter.decodeTripleTerm` return `null` for the RDF-star `<< subject predicate object >>` syntax. `TermConverter.fromBase64TripleTerm` decodes only the GraphDB 12 `urn:rdf4j:tripleTerm:*` prefix. A GraphDB 11 `urn:rdf4j:triple:*` IRI is returned unchanged, and `JsonLDParser` keeps it as a `NamedNode`.
+
+Blank nodes are scoped per JSON-LD document: a label such as `_:b1` maps to the same blank node inside triple terms and in the statements outside them, and the same label in two different parsed documents maps to different blank nodes.
 
 ### GraphDB and graphdb.js Version Compatibility
 | graphdb.js | GraphDB Version |
