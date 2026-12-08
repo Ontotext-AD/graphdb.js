@@ -17,7 +17,7 @@ describe('Transactional operations', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   const rdfClient = new RDFRepositoryClient(Config.restApiConfig);

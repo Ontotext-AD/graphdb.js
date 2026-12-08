@@ -15,7 +15,7 @@ describe('Statements with literal data types', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should store an auto-detected integer as a numeric xsd:integer', () => {

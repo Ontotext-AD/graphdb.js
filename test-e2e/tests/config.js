@@ -6,6 +6,8 @@ const {RepositoryClientConfig} = require('graphdb').repository;
 // Variables used in tests
 const serverAddress = process.env.GRAPHDB_URL || 'http://localhost:7200';
 const testRepoPath = './tests/data/repositories/GDB/repository1.ttl';
+// The repository ID in testRepoPath (rep:repositoryID), which createRepo() creates
+const testRepoId = 'Test_repo';
 const testRepo2Path = './tests/data/repositories/GDB/repository2.ttl';
 
 const restApiConfig = new RepositoryClientConfig(serverAddress)
@@ -40,5 +42,5 @@ const serverConfig = new ServerClientConfig(serverAddress)
     'Accept': RDFMimeType.SPARQL_RESULTS_JSON
   });
 
-module.exports = {restApiConfig, serverAddress, testRepoPath, testRepo2Path,
+module.exports = {restApiConfig, serverAddress, testRepoPath, testRepoId, testRepo2Path,
   restApiBasicAuthConfig, restApiTokenAuthConfig, serverBasicAuthConfig, serverConfig};

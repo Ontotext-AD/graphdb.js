@@ -114,6 +114,19 @@ describe('RDFRepositoryClient - adding data', () => {
         .then(() => verifyAddPayload(expected));
     });
 
+    test('should properly convert string literal with language and direction ' +
+      'payload to quad and send a request', () => {
+      const payload = new AddStatementPayload()
+        .setSubject(subj('resource-1'))
+        .setPredicate(pred('relation-1'))
+        .setObjectLiteral('Title', XSD.STRING, 'ar', 'rtl');
+
+      const expected = testUtils
+        .loadFile('repository/data/add-statements-literal-language-direction.txt').trim();
+      return rdfRepositoryClient.add(payload)
+        .then(() => verifyAddPayload(expected));
+    });
+
     test('should properly convert integer literal payload ' +
       'to quad and send a request', () => {
       const payload = new AddStatementPayload()
@@ -262,6 +275,21 @@ describe('RDFRepositoryClient - adding data', () => {
         .setSubject(subj('resource-1'))
         .setPredicate(pred('relation-1'));
       expect(() => rdfRepositoryClient.add(payload)).toThrow(Error);
+      verifyNoPayload();
+    });
+
+    test('should reject adding the payload if a direction is set without ' +
+      'a language', () => {
+      // setDirection() requires a language, so the language is cleared afterwards
+      const payload = new AddStatementPayload()
+        .setSubject(subj('resource-1'))
+        .setPredicate(pred('relation-1'))
+        .setObject(obj('uri-1'))
+        .setLanguage('en')
+        .setDirection('rtl')
+        .setLanguage(undefined);
+      expect(() => rdfRepositoryClient.add(payload))
+        .toThrow(Error('A direction requires a language'));
       verifyNoPayload();
     });
 

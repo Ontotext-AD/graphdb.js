@@ -13,7 +13,7 @@ describe('Import RDF', () => {
   });
 
   afterAll(() => {
-    return Utils.deleteRepo('Test_repo');
+    return Utils.deleteRepo(Config.testRepoId);
   });
 
   test('Should load wine rdf via addFile', () => {

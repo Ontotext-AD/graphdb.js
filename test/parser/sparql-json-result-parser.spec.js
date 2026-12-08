@@ -38,4 +38,49 @@ describe('SparqlJsonResultParser', () => {
   test('should be a streaming parser', () => {
     expect(new SparqlJsonResultParser().isStreaming()).toBeTruthy();
   });
+
+  describe('base direction of language literals', () => {
+    const {Readable} = require('stream');
+
+    function parseBindings(json) {
+      const parserInstance = new SparqlJsonResultParser();
+      const stream = parserInstance.parse(Readable.from([JSON.stringify(json)]), {queryType: QueryType.SELECT});
+      return new Promise((resolve, reject) => {
+        const rows = [];
+        stream.on('data', (row) => rows.push(row));
+        stream.on('error', reject);
+        stream.on('end', () => resolve(rows));
+      });
+    }
+
+    function sparqlJson(literal) {
+      return {
+        head: {vars: ['o']},
+        results: {bindings: [{o: Object.assign({type: 'literal', value: 'Title'}, literal)}]}
+      };
+    }
+
+    test('should keep rtl direction when GraphDB returns it with a leading dash pair', () => {
+      return parseBindings(sparqlJson({'xml:lang': 'ar', 'its:dir': '--rtl'})).then((rows) => {
+        const literal = rows[0].o;
+        expect(literal.language).toEqual('ar');
+        expect(literal.direction).toEqual('rtl');
+      });
+    });
+
+    test('should keep rtl direction when returned without dashes', () => {
+      return parseBindings(sparqlJson({'xml:lang': 'ar', 'its:dir': 'rtl'})).then((rows) => {
+        const literal = rows[0].o;
+        expect(literal.direction).toEqual('rtl');
+      });
+    });
+
+    test('should not add a direction to a language literal without one', () => {
+      return parseBindings(sparqlJson({'xml:lang': 'en'})).then((rows) => {
+        const literal = rows[0].o;
+        expect(literal.language).toEqual('en');
+        expect(literal.direction).toEqual('');
+      });
+    });
+  });
 });

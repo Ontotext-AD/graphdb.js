@@ -21,7 +21,7 @@ describe('Manage statements with security', () => {
 
   afterAll(() => {
     return Utils.toggleSecurity(false).then(() => {
-      return Utils.deleteRepo('Test_repo');
+      return Utils.deleteRepo(Config.testRepoId);
     }).catch((e) => {
       throw new Error(e);
     });
