@@ -11,7 +11,7 @@ const RDFMimeType = {
 
   // MIME types for RDF formats
   RDF_XML: 'application/rdf+xml',
-  N_TRIPLES: 'text/plain',
+  N_TRIPLES: 'application/n-triples',
   TURTLE: 'text/turtle',
   /**
    * The Turtle-star MIME type.
@@ -20,7 +20,7 @@ const RDFMimeType = {
    * only as the Content-Type of uploaded data.
    */
   TURTLE_STAR: 'application/x-turtlestar',
-  N3: 'text/rdf+n3',
+  N3: 'text/n3',
   N_QUADS: 'text/x-nquads',
   JSON_LD: 'application/ld+json',
   RDF_JSON: 'application/rdf+json',
