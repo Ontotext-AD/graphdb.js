@@ -653,6 +653,26 @@ return repository.query(payload).then((data) => {
 });
 ```
 
+#### RDF version
+
+GraphDB returns RDF data in the version set by the server's `graphdb.default.rdf.writer.version` setting, which is RDF 1.2 by default.
+graphdb.js does not ask for a version unless one is set, so the server default applies.
+To ask for another version, set an `RdfVersion` on the client configuration, which applies to every request, or on a single `GetStatementsPayload` or `GetQueryPayload`. The payload's version wins over the client's, and a transaction inherits the client's version.
+
+```javascript
+const config = new RepositoryClientConfig(endpoint)
+  .setEndpoints(['http://GDB/repositories/my-repo'])
+  .setRdfVersion(RdfVersion.RDF_1_1);
+
+const payload = new GetStatementsPayload()
+  .setResponseType(RDFMimeType.TURTLE)
+  .setRdfVersion(RdfVersion.RDF_1_2);
+```
+
+With `RdfVersion.RDF_1_1` and `RdfVersion.RDF_1_2_BASIC`, triple terms are converted to the basic encoding: a blank node with `rdf:propositionFormSubject`, `rdf:propositionFormPredicate` and `rdf:propositionFormObject`.
+
+The version applies to RDF formats only. GraphDB does not convert SPARQL results, so `SELECT` and `ASK` results can contain triple terms whatever the version. To get RDF 1.1 data from a query, use a `CONSTRUCT` query.
+
 #### Writing
 
 * Adding data to repository (POST) using ReadStream
@@ -1003,6 +1023,8 @@ The library provides convenient parser wrappers for the rdf formats using third 
 * `application/x-trig`: TrigParser ([N3](https://github.com/rdfjs/N3.js))
 * `application/ld-json`: JsonLDParser ([jsonld-streaming-parser](https://github.com/rubensworks/jsonld-streaming-parser.js))
 * `application/rdf+xml`: RDFXmlParser ([rdfxml-streaming-parser](https://github.com/rdfjs/rdfxml-streaming-parser.js))
+
+The JSON-LD parser converts encoded triple term IRIs (`urn:rdf4j:tripleTerm:*` from GraphDB 12) to `Quad` objects in the object position, at any nesting depth. An encoded triple term that cannot be decoded or parsed fails the stream with an error that names the IRI, instead of being returned as a plain IRI.
 
 For SELECT query results in `json` and `xml` formats as well as boolean results from ASK queries following parsers are wrapped and exposed:
 * `application/sparql-results+xml`: SparqlXmlResultParser ([sparqlxml-parse](https://github.com/rubensworks/sparqlxml-parse.js))

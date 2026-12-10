@@ -2,7 +2,9 @@ const QueryPayload = require('../query/query-payload');
 const QueryType = require('../query/query-type');
 const QueryLanguage = require('../query/query-language');
 const RDFMimeType = require('../http/rdf-mime-type');
+const RDF_FORMATS = require('../http/rdf-formats');
 const QueryContentType = require('../http/query-content-type');
+const RdfVersionUtils = require('../util/rdf-version-utils');
 
 const SELECT_QUERY_RESULT_TYPES = [
   RDFMimeType.SPARQL_RESULTS_XML,
@@ -16,19 +18,6 @@ const ASK_QUERY_RESULT_TYPES = [
   RDFMimeType.SPARQL_RESULTS_XML,
   RDFMimeType.SPARQL_RESULTS_JSON,
   RDFMimeType.BOOLEAN_RESULT
-];
-
-const RDF_FORMATS = [
-  RDFMimeType.RDF_XML,
-  RDFMimeType.N_TRIPLES,
-  RDFMimeType.TURTLE,
-  RDFMimeType.N3,
-  RDFMimeType.N_QUADS,
-  RDFMimeType.JSON_LD,
-  RDFMimeType.RDF_JSON,
-  RDFMimeType.TRIX,
-  RDFMimeType.TRIG,
-  RDFMimeType.BINARY_RDF
 ];
 
 const QUERY_OPERATION_TYPES = [
@@ -204,6 +193,28 @@ class GetQueryPayload extends QueryPayload {
    */
   getResponseType() {
     return this.responseType;
+  }
+
+  /**
+   * Sets the RDF version to return the data in. It overrides the version set on
+   * the client configuration. Ignored for SPARQL result formats, which GraphDB
+   * does not convert.
+   *
+   * @param {RdfVersion} [rdfVersion] leave unset to use the client's version
+   * @return {GetQueryPayload}
+   * @throws {Error} if the version is not one of {@link RdfVersion}
+   */
+  setRdfVersion(rdfVersion) {
+    RdfVersionUtils.validate(rdfVersion);
+    this.rdfVersion = rdfVersion;
+    return this;
+  }
+
+  /**
+   * @return {RdfVersion} the RDF version populated in this payload, if any
+   */
+  getRdfVersion() {
+    return this.rdfVersion;
   }
 
   /**

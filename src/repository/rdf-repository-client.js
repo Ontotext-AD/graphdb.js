@@ -45,10 +45,12 @@ class RDFRepositoryClient extends BaseRepositoryClient {
     this.repositoryService = new RepositoryService(httpRequestExecutor);
     this.namespaceService = new NamespaceService(httpRequestExecutor);
     this.statementsService = new StatementsService(httpRequestExecutor,
-      this.parserRegistry, parseExecutor);
-    this.queryService = new QueryService(httpRequestExecutor, parseExecutor);
+      this.parserRegistry, parseExecutor, this.repositoryClientConfig);
+    this.queryService = new QueryService(httpRequestExecutor, parseExecutor,
+      this.repositoryClientConfig);
     this.uploadService = new UploadService(httpRequestExecutor);
-    this.downloadService = new DownloadService(httpRequestExecutor);
+    this.downloadService = new DownloadService(httpRequestExecutor,
+      this.repositoryClientConfig);
     this.transactionService = new TransactionService(httpRequestExecutor,
       this.repositoryClientConfig);
   }

@@ -5,6 +5,8 @@ const PATH_STATEMENTS = require('./service-paths').PATH_STATEMENTS;
 
 const RDFMimeType = require('../http/rdf-mime-type');
 const StringUtils = require('../util/string-utils');
+const HttpUtils = require('../util/http-utils');
+const RdfVersionUtils = require('../util/rdf-version-utils');
 const TermConverter = require('../model/term-converter');
 const LoggingUtils = require('../logging/logging-utils');
 const CommonUtils = require('../util/common-utils');
@@ -22,11 +24,15 @@ class StatementsService extends Service {
    * @param {Function} httpRequestExecutor executor for HTTP requests
    * @param {ParserRegistry} parserRegistry registry of available parsers
    * @param {Function} parseExecutor function that will parse provided data
+   * @param {RepositoryClientConfig} repositoryClientConfig provides the RDF
+   * version used when the payload does not set one
    */
-  constructor(httpRequestExecutor, parserRegistry, parseExecutor) {
+  constructor(httpRequestExecutor, parserRegistry, parseExecutor,
+      repositoryClientConfig) {
     super(httpRequestExecutor);
     this.parserRegistry = parserRegistry;
     this.parseExecutor = parseExecutor;
+    this.repositoryClientConfig = repositoryClientConfig;
   }
 
   /**
@@ -42,6 +48,8 @@ class StatementsService extends Service {
    * Quad or, for binary RDF, Buffer according to provided response type.
    */
   get(payload) {
+    const rdfVersion = RdfVersionUtils.resolve(payload.getRdfVersion(),
+      this.repositoryClientConfig.getRdfVersion());
     const requestBuilder = HttpRequestBuilder.httpGet(PATH_STATEMENTS)
       .setParams({
         subj: TermConverter.toNTripleValue(payload.getSubject()),
@@ -50,7 +58,8 @@ class StatementsService extends Service {
         context: TermConverter.toNTripleValues(payload.getContext()),
         infer: payload.getInference()
       })
-      .addAcceptHeader(payload.getResponseType());
+      .addAcceptHeader(HttpUtils.getAcceptHeader(payload.getResponseType(),
+        rdfVersion));
 
     const parser = this.parserRegistry.get(payload.getResponseType());
     if (parser && parser.isStreaming()) {

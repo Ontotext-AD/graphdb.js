@@ -48,6 +48,10 @@ const CONSTRUCT_QUERY = `
   CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }
 `;
 
+const DESCRIBE_QUERY = `
+  DESCRIBE <${EX}statement1>
+`;
+
 const REIFIER_CONSTRUCT_QUERY = `
   PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
   CONSTRUCT { ?s ?p ?o } WHERE { ?s rdf:reifies ?triple . ?s ?p ?o }
@@ -240,6 +244,42 @@ describe('RDF 1.2 triple terms', () => {
       const quads = await runQuery(CONSTRUCT_QUERY, QueryType.CONSTRUCT, mimeType);
       expect(quads.length).toBeGreaterThan(0);
       expectInsertedData(quads);
+    });
+  });
+
+  // A registered parser gets the query result, which the client returns as a stream. The parser must read it as text,
+  // so the quads are returned, not the stream or an error.
+  describe('CONSTRUCT and DESCRIBE with a registered parser', () => {
+    test.each([
+      ['Turtle', TurtleParser, RDFMimeType.TURTLE],
+      ['TriG', TriGParser, RDFMimeType.TRIG],
+      ['N-Triples', NTriplesParser, RDFMimeType.N_TRIPLES]
+    ])('Should return triple terms as Quad terms from a registered %s parser', async (name, ParserClass, mimeType) => {
+      const client = new RDFRepositoryClient(Config.restApiConfig);
+      client.registerParser(new ParserClass());
+
+      const quads = await client.query(new GetQueryPayload()
+        .setQuery(CONSTRUCT_QUERY)
+        .setQueryType(QueryType.CONSTRUCT)
+        .setResponseType(mimeType)
+        .setQueryLn(QueryLanguage.SPARQL));
+      expectInsertedData(quads);
+    });
+
+    test.each([
+      ['Turtle', TurtleParser, RDFMimeType.TURTLE],
+      ['TriG', TriGParser, RDFMimeType.TRIG],
+      ['N-Triples', NTriplesParser, RDFMimeType.N_TRIPLES]
+    ])('Should describe a reified triple term as a Quad term with a registered %s parser', async (name, ParserClass, mimeType) => {
+      const client = new RDFRepositoryClient(Config.restApiConfig);
+      client.registerParser(new ParserClass());
+
+      const quads = await client.query(new GetQueryPayload()
+        .setQuery(DESCRIBE_QUERY)
+        .setQueryType(QueryType.DESCRIBE)
+        .setResponseType(mimeType)
+        .setQueryLn(QueryLanguage.SPARQL));
+      expectTripleTerm(reifiedTriple(quads, `${EX}statement1`), `${EX}alice`, `${EX}knows`, `${EX}bob`);
     });
   });
 
